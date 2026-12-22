@@ -12,40 +12,48 @@ It combines **SAST, SCA, secrets scanning, IaC/config scanning**, and report gen
 
 ```mermaid
 flowchart TD
-    A[User drops project folder / ZIP] --> B[SentinelScan web app receives input]
-    B --> C[Create temporary scan workspace]
-    C --> D[Run scanners in parallel]
+    A["?? User drops project folder / ZIP"] --> B["?? SentinelScan web app receives input"]
+    B --> C["??? Create temporary scan workspace"]
+    C --> D["? Run scanners in parallel"]
 
-    D --> D1["Secrets<br/>Gitleaks / TruffleHog"]
-    D --> D2["SAST<br/>Semgrep / Bandit / Gosec"]
-    D --> D3["SCA / Dependencies<br/>OSV-Scanner / Grype / pip-audit / npm-audit / Trivy"]
-    D --> D4["IaC / Config<br/>Hadolint / Checkov / Terrascan / Kubescape"]
+    D --> D1["?? Secrets<br/>Gitleaks ? TruffleHog"]
+    D --> D2["?? SAST (Code)<br/>Semgrep ? Bandit ? Gosec"]
+    D --> D3["?? SCA (Dependencies)<br/>OSV-Scanner ? Grype ? pip-audit ? npm-audit ? Trivy"]
+    D --> D4["??? IaC / Config<br/>Hadolint ? Checkov ? Terrascan ? Kubescape"]
 
-    D1 --> E[Collect tool outputs]
+    D1 --> E["?? Collect tool outputs"]
     D2 --> E
     D3 --> E
     D4 --> E
 
-    E --> F[Normalize findings into one format]
-    F --> G[Map to OWASP / CWE / MITRE / ASVS / WSTG / MASVS]
-    G --> H[Build scan report JSON]
-    H --> I["Show dashboard<br/>Summary / Charts / Findings / Details"]
-    H --> J["Save history locally<br/>JSON + HTML"]
-    H --> K["Export reports<br/>PDF / HTML / JSON / SARIF CLI"]
+    E --> F["?? Normalize findings into one format"]
+    F --> G["??? Map to OWASP / CWE / MITRE / ASVS / WSTG / MASVS"]
+    G --> H["?? Build scan report JSON"]
+    H --> I["?? Show dashboard<br/>Summary ? Charts ? Findings ? Details"]
+    H --> J["?? Save history locally<br/>JSON + HTML"]
+    H --> K["?? Export reports<br/>PDF ? HTML ? JSON ? SARIF (CLI)"]
 
-    classDef input fill:#1f6feb,stroke:#1f6feb,color:#ffffff,stroke-width:1px;
-    classDef process fill:#0d1117,stroke:#58a6ff,color:#c9d1d9,stroke-width:1px;
-    classDef scan fill:#21262d,stroke:#3fb950,color:#e6edf3,stroke-width:1px;
-    classDef engine fill:#2d1f00,stroke:#d29922,color:#fbe090,stroke-width:1px;
-    classDef output fill:#1a1f2e,stroke:#a371f7,color:#e6edf3,stroke-width:1px;
-    classDef report fill:#12261e,stroke:#3fb950,color:#d2f4d3,stroke-width:1px;
+    classDef input fill:#0b3d91,stroke:#58a6ff,color:#ffffff,stroke-width:2px;
+    classDef process fill:#111827,stroke:#60a5fa,color:#e5f0ff,stroke-width:2px;
+    classDef secrets fill:#3f1d2e,stroke:#f472b6,color:#ffe4f1,stroke-width:2px;
+    classDef sast fill:#1e1b4b,stroke:#818cf8,color:#e0e7ff,stroke-width:2px;
+    classDef sca fill:#052e2b,stroke:#2dd4bf,color:#ccfbf1,stroke-width:2px;
+    classDef iac fill:#3a2a05,stroke:#fbbf24,color:#fef3c7,stroke-width:2px;
+    classDef engine fill:#2a1600,stroke:#fb923c,color:#ffedd5,stroke-width:2px;
+    classDef output fill:#172554,stroke:#60a5fa,color:#dbeafe,stroke-width:2px;
+    classDef report fill:#052e16,stroke:#4ade80,color:#dcfce7,stroke-width:2px;
 
     class A,B,C input;
     class D process;
-    class D1,D2,D3,D4 scan;
+    class D1 secrets;
+    class D2 sast;
+    class D3 sca;
+    class D4 iac;
     class E,F,G,H engine;
     class I output;
     class J,K report;
+
+    linkStyle default stroke:#8b949e,stroke-width:1.5px;
 ```
 
 ---
