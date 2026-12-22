@@ -91,8 +91,8 @@ Python packages used by this project:
 ### 1. Clone the repository
 
 ```bash
-git clone https://github.com/<your-username>/<your-repo>.git
-cd <your-repo>
+git clone https://github.com/r4tnadeepbose/SentinelScan.git
+cd SentinelScan
 ```
 
 ### 2. Install Python dependencies
@@ -217,17 +217,17 @@ Reports include:
 
 ```text
 .
-??? run.py                     # Web app (SentinelScan UI)
-??? scanforge/                 # Scanner engine / CLI / report logic
-?   ??? scanners/              # Tool adapters
-?   ??? cli.py                 # CLI scan runner
-?   ??? mappings.py            # OWASP/CWE/MITRE/ASVS/WSTG/MASVS mappings
-?   ??? pdf_report.py          # HTML/PDF report generation
-?   ??? ...
-??? history/                   # Local saved scan reports
-??? demo-vulnerable/          # Vulnerable demo project (for testing scanners)
-??? demo-secure/               # Clean/secure demo project (should scan clean)
-??? demo-target/               # Small demo target
+|-- run.py                     # Web app (SentinelScan UI)
+|-- scanforge/                 # Scanner engine / CLI / report logic
+|   |-- scanners/              # Tool adapters
+|   |-- cli.py                 # CLI scan runner
+|   |-- mappings.py            # OWASP/CWE/MITRE/ASVS/WSTG/MASVS mappings
+|   |-- pdf_report.py          # HTML/PDF report generation
+|   `-- ...
+|-- history/                   # Local saved scan reports
+|-- demo-vulnerable/          # Vulnerable demo project (for testing scanners)
+|-- demo-secure/               # Clean/secure demo project (should scan clean)
+`-- demo-target/               # Small demo target
 ```
 
 ---
