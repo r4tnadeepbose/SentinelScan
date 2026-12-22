@@ -56,6 +56,29 @@ flowchart TD
     linkStyle default stroke:#8b949e,stroke-width:1.5px;
 ```
 
+<details>
+<summary>Plain-text flow (fallback)</summary>
+
+```text
+User drops project folder / ZIP
+  -> SentinelScan web app receives input
+  -> Create temporary scan workspace
+  -> Run scanners in parallel
+       - Secrets: Gitleaks, TruffleHog
+       - SAST: Semgrep, Bandit, Gosec
+       - SCA/Dependencies: OSV-Scanner, Grype, pip-audit, npm-audit, Trivy
+       - IaC/Config: Hadolint, Checkov, Terrascan, Kubescape
+  -> Collect tool outputs
+  -> Normalize findings into one format
+  -> Map to OWASP / CWE / MITRE / ASVS / WSTG / MASVS
+  -> Build scan report JSON
+  -> Show dashboard (Summary / Charts / Findings / Details)
+  -> Save history locally (JSON + HTML)
+  -> Export reports (PDF / HTML / JSON / SARIF CLI)
+```
+
+</details>
+
 ---
 
 ## What is this tool?
