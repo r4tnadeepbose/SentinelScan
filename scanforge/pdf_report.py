@@ -538,9 +538,39 @@ def _score_grade(sev: dict) -> tuple[int, str]:
     return score, grade
 
 
+_OWASP_2021_TO_2025 = {
+    "A01:2021 - Broken Access Control": "A01:2025 - Broken Access Control",
+    "A02:2021 - Cryptographic Failures": "A04:2025 - Cryptographic Failures",
+    "A03:2021 - Injection": "A05:2025 - Injection",
+    "A04:2021 - Insecure Design": "A06:2025 - Insecure Design",
+    "A05:2021 - Security Misconfiguration": "A02:2025 - Security Misconfiguration",
+    "A06:2021 - Vulnerable and Outdated Components": "A03:2025 - Software Supply Chain Failures",
+    "A07:2021 - Identification and Authentication Failures": "A07:2025 - Authentication Failures",
+    "A08:2021 - Software and Data Integrity Failures": "A08:2025 - Software or Data Integrity Failures",
+    "A09:2021 - Security Logging and Monitoring Failures": "A09:2025 - Security Logging & Alerting Failures",
+    "A10:2021 - Server-Side Request Forgery (SSRF)": "A01:2025 - Broken Access Control",
+}
+
+def _normalize_owasp_2025(findings: list[dict]) -> None:
+    for f in findings:
+        v = str(f.get("owasp_top10") or "")
+        if v in _OWASP_2021_TO_2025:
+            f["owasp_top10"] = _OWASP_2021_TO_2025[v]
+        elif ":2021 -" in v:
+            # best-effort: try to re-map using owasp_id if present
+            oid = str(f.get("owasp_id") or "")
+            m = {
+                "A01":"A01:2025 - Broken Access Control","A02":"A04:2025 - Cryptographic Failures","A03":"A05:2025 - Injection",
+                "A04":"A06:2025 - Insecure Design","A05":"A02:2025 - Security Misconfiguration","A06":"A03:2025 - Software Supply Chain Failures",
+                "A07":"A07:2025 - Authentication Failures","A08":"A08:2025 - Software or Data Integrity Failures","A09":"A09:2025 - Security Logging & Alerting Failures","A10":"A01:2025 - Broken Access Control"
+            }
+            if oid in m:
+                f["owasp_top10"] = m[oid]
+
 def _summary(report: dict) -> dict[str, Any]:
     findings = _sorted_findings(report.get("findings") or [])
     _strip_common_prefix(findings, report)
+    _normalize_owasp_2025(findings)
     sev = dict(report.get("severity_summary") or {})
     for s in SEV_ORDER:
         sev.setdefault(s, 0)

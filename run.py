@@ -1201,8 +1201,24 @@ INDEX_HTML = r"""<!doctype html>
     }
     function closeZoom(){ const modal=$('zoomModal'); if(modal){ modal.classList.add('hidden'); modal.setAttribute('aria-hidden','true'); } if(zoomChart){ try{zoomChart.destroy();}catch(e){} zoomChart=null; } }
 
+    function normalizeOwasp2025(v){
+      const m = {
+        "A01:2021 - Broken Access Control":"A01:2025 - Broken Access Control",
+        "A02:2021 - Cryptographic Failures":"A04:2025 - Cryptographic Failures",
+        "A03:2021 - Injection":"A05:2025 - Injection",
+        "A04:2021 - Insecure Design":"A06:2025 - Insecure Design",
+        "A05:2021 - Security Misconfiguration":"A02:2025 - Security Misconfiguration",
+        "A06:2021 - Vulnerable and Outdated Components":"A03:2025 - Software Supply Chain Failures",
+        "A07:2021 - Identification and Authentication Failures":"A07:2025 - Authentication Failures",
+        "A08:2021 - Software and Data Integrity Failures":"A08:2025 - Software or Data Integrity Failures",
+        "A09:2021 - Security Logging and Monitoring Failures":"A09:2025 - Security Logging & Alerting Failures",
+        "A10:2021 - Server-Side Request Forgery (SSRF)":"A01:2025 - Broken Access Control"
+      };
+      const s = String(v||'');
+      return m[s] || s;
+    }
     function renderReport(data){
-      const findings=sortFindings((data.findings||[]).map((f,i)=>({...f,__fid:i})),'sev');
+      const findings=sortFindings((data.findings||[]).map((f,i)=>({...f,__fid:i,owasp_top10:normalizeOwasp2025(f.owasp_top10)})),'sev');
       window.__flatFindings=findings;
       const sev=data.severity_summary||{};
       if(summaryEl){
