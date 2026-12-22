@@ -280,7 +280,16 @@ def history_download_html(hid):
 
 @app.get('/favicon.ico')
 def favicon():
-    svg = '''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect rx="14" width="64" height="64" fill="#111"/><rect rx="14" width="64" height="64" fill="none" stroke="#333" stroke-width="2"/><text x="32" y="40" font-family="Arial Black, Arial, sans-serif" font-size="28" font-weight="700" fill="#ffffff" text-anchor="middle">SS</text></svg>'''
+    svg = '''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect rx="14" width="64" height="64" fill="#111"/>
+  <circle cx="32" cy="32" r="20" stroke="#fff" stroke-width="2.5" fill="none"/>
+  <circle cx="32" cy="32" r="13" stroke="#fff" stroke-width="2" fill="none" opacity=".75"/>
+  <circle cx="32" cy="32" r="6" stroke="#fff" stroke-width="1.8" fill="none" opacity=".75"/>
+  <path d="M32 32 L32 12 A20 20 0 0 1 48 20 Z" fill="#ffffff" fill-opacity=".18" stroke="#fff" stroke-opacity=".35" stroke-width="1"/>
+  <path d="M32 32L48 20" stroke="#fff" stroke-width="2.8" stroke-linecap="round"/>
+  <circle cx="32" cy="32" r="2.2" fill="#fff"/>
+  <circle cx="42.5" cy="24.5" r="2.2" fill="#fff"/>
+</svg>'''
     return app.response_class(svg, mimetype='image/svg+xml')
 
 @app.get('/history/<hid>/download/json')
@@ -334,7 +343,7 @@ INDEX_HTML = r"""<!doctype html>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>SentinelScan</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect rx='14' width='64' height='64' fill='%23111'/%3E%3Ctext x='32' y='40' font-family='Arial Black,Arial,sans-serif' font-size='28' font-weight='700' fill='white' text-anchor='middle'%3ESS%3C/text%3E%3C/svg%3E">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect rx='14' width='64' height='64' fill='%23111'/%3E%3Ccircle cx='32' cy='32' r='20' stroke='%23fff' stroke-width='2.5' fill='none'/%3E%3Ccircle cx='32' cy='32' r='13' stroke='%23fff' stroke-width='2' fill='none' opacity='.75'/%3E%3Ccircle cx='32' cy='32' r='6' stroke='%23fff' stroke-width='1.8' fill='none' opacity='.75'/%3E%3Cpath d='M32 32 L32 12 A20 20 0 0 1 48 20 Z' fill='%23ffffff' fill-opacity='.18' stroke='%23fff' stroke-opacity='.35' stroke-width='1'/%3E%3Cpath d='M32 32L48 20' stroke='%23fff' stroke-width='2.8' stroke-linecap='round'/%3E%3Ccircle cx='32' cy='32' r='2.2' fill='%23fff'/%3E%3Ccircle cx='42.5' cy='24.5' r='2.2' fill='%23fff'/%3E%3C/svg%3E">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <style>
