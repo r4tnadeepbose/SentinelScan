@@ -277,6 +277,12 @@ def history_download_html(hid):
     return send_file(html_path, mimetype='text/html', as_attachment=True, download_name=f"SentinelScan-Report-{hid}.html")
 
 
+
+@app.get('/favicon.ico')
+def favicon():
+    svg = '''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect rx="14" width="64" height="64" fill="#111"/><rect rx="14" width="64" height="64" fill="none" stroke="#333" stroke-width="2"/><text x="32" y="40" font-family="Arial Black, Arial, sans-serif" font-size="28" font-weight="700" fill="#ffffff" text-anchor="middle">SS</text></svg>'''
+    return app.response_class(svg, mimetype='image/svg+xml')
+
 @app.get('/history/<hid>/download/json')
 def history_download_json(hid):
     items = _load_history()
@@ -328,6 +334,7 @@ INDEX_HTML = r"""<!doctype html>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>SentinelScan</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect rx='14' width='64' height='64' fill='%23111'/%3E%3Ctext x='32' y='40' font-family='Arial Black,Arial,sans-serif' font-size='28' font-weight='700' fill='white' text-anchor='middle'%3ESS%3C/text%3E%3C/svg%3E">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <style>
