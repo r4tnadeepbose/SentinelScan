@@ -32,6 +32,20 @@ flowchart TD
     H --> I["Show dashboard<br/>Summary / Charts / Findings / Details"]
     H --> J["Save history locally<br/>JSON + HTML"]
     H --> K["Export reports<br/>PDF / HTML / JSON / SARIF CLI"]
+
+    classDef input fill:#1f6feb,stroke:#1f6feb,color:#ffffff,stroke-width:1px;
+    classDef process fill:#0d1117,stroke:#58a6ff,color:#c9d1d9,stroke-width:1px;
+    classDef scan fill:#21262d,stroke:#3fb950,color:#e6edf3,stroke-width:1px;
+    classDef engine fill:#2d1f00,stroke:#d29922,color:#fbe090,stroke-width:1px;
+    classDef output fill:#1a1f2e,stroke:#a371f7,color:#e6edf3,stroke-width:1px;
+    classDef report fill:#12261e,stroke:#3fb950,color:#d2f4d3,stroke-width:1px;
+
+    class A,B,C input;
+    class D process;
+    class D1,D2,D3,D4 scan;
+    class E,F,G,H engine;
+    class I output;
+    class J,K report;
 ```
 
 ---
