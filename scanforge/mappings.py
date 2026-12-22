@@ -7,81 +7,112 @@ They do NOT replace scanner-native metadata.
 
 from __future__ import annotations
 
-OWASP_TOP10_2021 = {
-    "A01": "A01:2021 - Broken Access Control",
-    "A02": "A02:2021 - Cryptographic Failures",
-    "A03": "A03:2021 - Injection",
-    "A04": "A04:2021 - Insecure Design",
-    "A05": "A05:2021 - Security Misconfiguration",
-    "A06": "A06:2021 - Vulnerable and Outdated Components",
-    "A07": "A07:2021 - Identification and Authentication Failures",
-    "A08": "A08:2021 - Software and Data Integrity Failures",
-    "A09": "A09:2021 - Security Logging and Monitoring Failures",
-    "A10": "A10:2021 - Server-Side Request Forgery (SSRF)",
+# OWASP Top 10:2025 (latest)
+OWASP_TOP10_2025 = {
+    "A01": "A01:2025 - Broken Access Control",
+    "A02": "A02:2025 - Security Misconfiguration",
+    "A03": "A03:2025 - Software Supply Chain Failures",
+    "A04": "A04:2025 - Cryptographic Failures",
+    "A05": "A05:2025 - Injection",
+    "A06": "A06:2025 - Insecure Design",
+    "A07": "A07:2025 - Authentication Failures",
+    "A08": "A08:2025 - Software or Data Integrity Failures",
+    "A09": "A09:2025 - Security Logging & Alerting Failures",
+    "A10": "A10:2025 - Mishandling of Exceptional Conditions",
 }
 
-# Common CWE -> OWASP Top 10 2021 (heuristic)
+# Back-compat alias (older code/imports)
+OWASP_TOP10_2021 = OWASP_TOP10_2025
+
+# Common CWE -> OWASP Top 10:2025 (heuristic, based on 2025 category CWE lists + common cases)
 CWE_TO_OWASP = {
-    "CWE-22": "A01", "CWE-23": "A01", "CWE-35": "A01", "CWE-59": "A01", "CWE-200": "A01",
-    "CWE-201": "A01", "CWE-219": "A01", "CWE-264": "A01", "CWE-275": "A01", "CWE-284": "A01",
-    "CWE-285": "A01", "CWE-352": "A01", "CWE-359": "A01", "CWE-377": "A01", "CWE-402": "A01",
-    "CWE-425": "A01", "CWE-441": "A01", "CWE-497": "A01", "CWE-538": "A01", "CWE-540": "A01",
-    "CWE-548": "A01", "CWE-552": "A01", "CWE-566": "A01", "CWE-601": "A01", "CWE-639": "A01",
-    "CWE-651": "A01", "CWE-668": "A01", "CWE-706": "A01", "CWE-862": "A01", "CWE-863": "A01",
-    "CWE-913": "A01", "CWE-922": "A01", "CWE-1275": "A01",
-    "CWE-261": "A02", "CWE-296": "A02", "CWE-310": "A02", "CWE-319": "A02", "CWE-321": "A02",
-    "CWE-322": "A02", "CWE-323": "A02", "CWE-324": "A02", "CWE-325": "A02", "CWE-326": "A02",
-    "CWE-327": "A02", "CWE-328": "A02", "CWE-329": "A02", "CWE-330": "A02", "CWE-331": "A02",
-    "CWE-335": "A02", "CWE-336": "A02", "CWE-337": "A02", "CWE-338": "A02", "CWE-340": "A02",
-    "CWE-347": "A02", "CWE-523": "A02", "CWE-720": "A02", "CWE-757": "A02", "CWE-759": "A02",
-    "CWE-760": "A02", "CWE-780": "A02", "CWE-798": "A02", "CWE-916": "A02",
-    "CWE-20": "A03", "CWE-74": "A03", "CWE-75": "A03", "CWE-77": "A03", "CWE-78": "A03",
-    "CWE-79": "A03", "CWE-80": "A03", "CWE-83": "A03", "CWE-87": "A03", "CWE-89": "A03",
-    "CWE-90": "A03", "CWE-91": "A03", "CWE-93": "A03", "CWE-94": "A03", "CWE-95": "A03",
-    "CWE-96": "A03", "CWE-97": "A03", "CWE-98": "A03", "CWE-99": "A03", "CWE-100": "A03",
-    "CWE-113": "A03", "CWE-116": "A03", "CWE-138": "A03", "CWE-184": "A03", "CWE-470": "A03",
-    "CWE-471": "A03", "CWE-564": "A03", "CWE-610": "A03", "CWE-643": "A03", "CWE-644": "A03",
-    "CWE-652": "A03", "CWE-917": "A03", "CWE-943": "A03", "CWE-1336": "A03",
-    "CWE-73": "A04", "CWE-183": "A04", "CWE-209": "A04", "CWE-213": "A04", "CWE-235": "A04",
-    "CWE-256": "A04", "CWE-257": "A04", "CWE-266": "A04", "CWE-269": "A04", "CWE-280": "A04",
-    "CWE-311": "A04", "CWE-312": "A04", "CWE-313": "A04", "CWE-316": "A04", "CWE-419": "A04",
-    "CWE-430": "A04", "CWE-434": "A04", "CWE-444": "A04", "CWE-451": "A04", "CWE-472": "A04",
-    "CWE-501": "A04", "CWE-522": "A04", "CWE-525": "A04", "CWE-539": "A04", "CWE-579": "A04",
-    "CWE-598": "A04", "CWE-602": "A04", "CWE-642": "A04", "CWE-646": "A04", "CWE-650": "A04",
-    "CWE-653": "A04", "CWE-656": "A04", "CWE-657": "A04", "CWE-799": "A04", "CWE-807": "A04",
-    "CWE-840": "A04", "CWE-841": "A04", "CWE-927": "A04", "CWE-1021": "A04", "CWE-1173": "A04",
-    "CWE-2": "A05", "CWE-11": "A05", "CWE-13": "A05", "CWE-15": "A05", "CWE-16": "A05",
-    "CWE-260": "A05", "CWE-315": "A05", "CWE-520": "A05", "CWE-526": "A05", "CWE-537": "A05",
-    "CWE-541": "A05", "CWE-547": "A05", "CWE-611": "A05", "CWE-614": "A05", "CWE-756": "A05",
-    "CWE-776": "A05", "CWE-942": "A05", "CWE-1004": "A05", "CWE-1032": "A05", "CWE-1174": "A05",
-    "CWE-1035": "A06", "CWE-1104": "A06",
-    "CWE-255": "A07", "CWE-259": "A07", "CWE-287": "A07", "CWE-288": "A07", "CWE-290": "A07",
-    "CWE-294": "A07", "CWE-295": "A07", "CWE-297": "A07", "CWE-300": "A07", "CWE-302": "A07",
-    "CWE-304": "A07", "CWE-306": "A07", "CWE-307": "A07", "CWE-346": "A07", "CWE-384": "A07",
-    "CWE-521": "A07", "CWE-613": "A07", "CWE-620": "A07", "CWE-640": "A07", "CWE-798": "A07",
-    "CWE-940": "A07", "CWE-1216": "A07",
-    "CWE-345": "A08", "CWE-353": "A08", "CWE-426": "A08", "CWE-494": "A08", "CWE-502": "A08",
-    "CWE-506": "A08", "CWE-509": "A08", "CWE-565": "A08", "CWE-784": "A08", "CWE-829": "A08",
-    "CWE-830": "A08", "CWE-915": "A08",
-    "CWE-117": "A09", "CWE-223": "A09", "CWE-532": "A09", "CWE-778": "A09",
-    "CWE-918": "A10",
+    # A01:2025 Broken Access Control (includes SSRF)
+    "CWE-22": "A01", "CWE-23": "A01", "CWE-35": "A01", "CWE-36": "A01", "CWE-59": "A01", "CWE-61": "A01",
+    "CWE-65": "A01", "CWE-200": "A01", "CWE-201": "A01", "CWE-219": "A01", "CWE-264": "A01", "CWE-275": "A01",
+    "CWE-276": "A01", "CWE-281": "A01", "CWE-282": "A01", "CWE-283": "A01", "CWE-284": "A01", "CWE-285": "A01",
+    "CWE-352": "A01", "CWE-359": "A01", "CWE-377": "A01", "CWE-379": "A01", "CWE-402": "A01", "CWE-424": "A01",
+    "CWE-425": "A01", "CWE-441": "A01", "CWE-497": "A01", "CWE-538": "A01", "CWE-540": "A01", "CWE-548": "A01",
+    "CWE-552": "A01", "CWE-566": "A01", "CWE-601": "A01", "CWE-615": "A01", "CWE-639": "A01", "CWE-651": "A01",
+    "CWE-668": "A01", "CWE-706": "A01", "CWE-732": "A01", "CWE-749": "A01", "CWE-862": "A01", "CWE-863": "A01",
+    "CWE-913": "A01", "CWE-918": "A01", "CWE-922": "A01", "CWE-1275": "A01",
+
+    # A02:2025 Security Misconfiguration
+    "CWE-2": "A02", "CWE-5": "A02", "CWE-11": "A02", "CWE-13": "A02", "CWE-15": "A02", "CWE-16": "A02",
+    "CWE-260": "A02", "CWE-315": "A02", "CWE-489": "A02", "CWE-520": "A02", "CWE-526": "A02", "CWE-537": "A02",
+    "CWE-541": "A02", "CWE-547": "A02", "CWE-611": "A02", "CWE-614": "A02", "CWE-776": "A02", "CWE-942": "A02",
+    "CWE-1004": "A02", "CWE-1032": "A02", "CWE-1174": "A02",
+
+    # A03:2025 Software Supply Chain Failures
+    "CWE-447": "A03", "CWE-1035": "A03", "CWE-1104": "A03", "CWE-1329": "A03", "CWE-1357": "A03", "CWE-1395": "A03",
+
+    # A04:2025 Cryptographic Failures
+    "CWE-261": "A04", "CWE-296": "A04", "CWE-310": "A04", "CWE-319": "A04", "CWE-320": "A04", "CWE-321": "A04",
+    "CWE-322": "A04", "CWE-323": "A04", "CWE-324": "A04", "CWE-325": "A04", "CWE-326": "A04", "CWE-327": "A04",
+    "CWE-328": "A04", "CWE-329": "A04", "CWE-330": "A04", "CWE-331": "A04", "CWE-332": "A04", "CWE-334": "A04",
+    "CWE-335": "A04", "CWE-336": "A04", "CWE-337": "A04", "CWE-338": "A04", "CWE-340": "A04", "CWE-342": "A04",
+    "CWE-347": "A04", "CWE-523": "A04", "CWE-720": "A04", "CWE-757": "A04", "CWE-759": "A04", "CWE-760": "A04",
+    "CWE-780": "A04", "CWE-916": "A04", "CWE-1240": "A04", "CWE-1241": "A04",
+
+    # A05:2025 Injection
+    "CWE-20": "A05", "CWE-74": "A05", "CWE-75": "A05", "CWE-76": "A05", "CWE-77": "A05", "CWE-78": "A05",
+    "CWE-79": "A05", "CWE-80": "A05", "CWE-83": "A05", "CWE-86": "A05", "CWE-87": "A05", "CWE-88": "A05",
+    "CWE-89": "A05", "CWE-90": "A05", "CWE-91": "A05", "CWE-93": "A05", "CWE-94": "A05", "CWE-95": "A05",
+    "CWE-96": "A05", "CWE-97": "A05", "CWE-98": "A05", "CWE-99": "A05", "CWE-100": "A05", "CWE-103": "A05",
+    "CWE-104": "A05", "CWE-112": "A05", "CWE-113": "A05", "CWE-114": "A05", "CWE-115": "A05", "CWE-116": "A05",
+    "CWE-129": "A05", "CWE-138": "A05", "CWE-159": "A05", "CWE-184": "A05", "CWE-470": "A05", "CWE-471": "A05",
+    "CWE-493": "A05", "CWE-500": "A05", "CWE-564": "A05", "CWE-610": "A05", "CWE-643": "A05", "CWE-644": "A05",
+    "CWE-652": "A05", "CWE-917": "A05", "CWE-943": "A05", "CWE-1336": "A05",
+
+    # A06:2025 Insecure Design
+    "CWE-73": "A06", "CWE-183": "A06", "CWE-256": "A06", "CWE-257": "A06", "CWE-266": "A06", "CWE-269": "A06",
+    "CWE-286": "A06", "CWE-311": "A06", "CWE-312": "A06", "CWE-313": "A06", "CWE-316": "A06", "CWE-362": "A06",
+    "CWE-382": "A06", "CWE-419": "A06", "CWE-430": "A06", "CWE-434": "A06", "CWE-436": "A06", "CWE-444": "A06",
+    "CWE-451": "A06", "CWE-454": "A06", "CWE-472": "A06", "CWE-501": "A06", "CWE-522": "A06", "CWE-525": "A06",
+    "CWE-539": "A06", "CWE-579": "A06", "CWE-598": "A06", "CWE-602": "A06", "CWE-628": "A06", "CWE-642": "A06",
+    "CWE-646": "A06", "CWE-650": "A06", "CWE-653": "A06", "CWE-656": "A06", "CWE-657": "A06", "CWE-676": "A06",
+    "CWE-693": "A06", "CWE-799": "A06", "CWE-807": "A06", "CWE-840": "A06", "CWE-841": "A06", "CWE-927": "A06",
+    "CWE-1021": "A06", "CWE-1022": "A06", "CWE-1125": "A06", "CWE-1173": "A06",
+
+    # A07:2025 Authentication Failures
+    "CWE-255": "A07", "CWE-258": "A07", "CWE-259": "A07", "CWE-287": "A07", "CWE-288": "A07", "CWE-289": "A07",
+    "CWE-290": "A07", "CWE-291": "A07", "CWE-293": "A07", "CWE-294": "A07", "CWE-295": "A07", "CWE-297": "A07",
+    "CWE-298": "A07", "CWE-299": "A07", "CWE-300": "A07", "CWE-302": "A07", "CWE-303": "A07", "CWE-304": "A07",
+    "CWE-305": "A07", "CWE-306": "A07", "CWE-307": "A07", "CWE-308": "A07", "CWE-309": "A07", "CWE-346": "A07",
+    "CWE-350": "A07", "CWE-384": "A07", "CWE-521": "A07", "CWE-613": "A07", "CWE-620": "A07", "CWE-640": "A07",
+    "CWE-798": "A07", "CWE-940": "A07", "CWE-941": "A07", "CWE-1216": "A07", "CWE-1390": "A07", "CWE-1391": "A07",
+    "CWE-1392": "A07", "CWE-1393": "A07",
+
+    # A08:2025 Software or Data Integrity Failures
+    "CWE-345": "A08", "CWE-353": "A08", "CWE-426": "A08", "CWE-427": "A08", "CWE-494": "A08", "CWE-502": "A08",
+    "CWE-506": "A08", "CWE-509": "A08", "CWE-565": "A08", "CWE-784": "A08", "CWE-829": "A08", "CWE-830": "A08",
+    "CWE-915": "A08", "CWE-926": "A08",
+
+    # A09:2025 Security Logging & Alerting Failures
+    "CWE-117": "A09", "CWE-221": "A09", "CWE-223": "A09", "CWE-532": "A09", "CWE-778": "A09",
+
+    # A10:2025 Mishandling of Exceptional Conditions
+    "CWE-209": "A10", "CWE-215": "A10", "CWE-234": "A10", "CWE-235": "A10", "CWE-248": "A10", "CWE-252": "A10",
+    "CWE-274": "A10", "CWE-280": "A10", "CWE-369": "A10", "CWE-390": "A10", "CWE-391": "A10", "CWE-394": "A10",
+    "CWE-396": "A10", "CWE-397": "A10", "CWE-460": "A10", "CWE-476": "A10", "CWE-478": "A10", "CWE-484": "A10",
+    "CWE-550": "A10", "CWE-636": "A10", "CWE-703": "A10", "CWE-754": "A10", "CWE-755": "A10", "CWE-756": "A10",
 }
 
-# Keyword heuristics when CWE is missing
+# Keyword heuristics when CWE is missing (OWASP Top 10:2025)
 KEYWORD_OWASP = [
-    (["sql injection", "sqli", "xss", "cross-site scripting", "command injection", "os command", "ssti", "template injection", "xxe", "ldap injection", "xpath injection", "code injection", "eval("], "A03"),
-    (["ssrf", "server-side request forgery", "server side request forgery"], "A10"),
+    (["sql injection", "sqli", "xss", "cross-site scripting", "command injection", "os command", "ssti", "template injection", "xxe", "ldap injection", "xpath injection", "code injection", "eval("], "A05"),
+    (["ssrf", "server-side request forgery", "server side request forgery"], "A01"),
     (["deserial", "pickle", "unsafe yaml", "yaml.load", "object injection"], "A08"),
-    (["hardcoded", "secret", "password", "api key", "token", "private key", "credential", "weak crypto", "md5", "sha1", "weak cipher", "cleartext", "plaintext", "encrypt the underlying", "encryption at rest", "unencrypted", "rds database instances encrypt"], "A02"),
+    (["hardcoded", "secret", "password", "api key", "token", "private key", "credential", "weak crypto", "md5", "sha1", "weak cipher", "cleartext", "plaintext", "encrypt the underlying", "encryption at rest", "unencrypted", "rds database instances encrypt", "tls", "ssl"], "A04"),
     (["access control", "idor", "bola", "broken access", "authorization bypass", "privilege escalation", "permission", "public read", "publicly accessible", "publicly_accessible", "public access block", "iam policy", "iam policies", "wildcard principal"], "A01"),
     (["brute force", "lockout", "authentication bypass", "session fixation", "session hijack", "jwt", "password policy", "default credential", "default password", "mfa", "weak password"], "A07"),
-    (["debug", "misconfig", "default config", "open port", "security group", "publicly exposed", "0.0.0.0/0", "directory listing", "verbose error", "root container", "privileged container", "allowprivilegeescalation", "running as root"], "A05"),
-    (["outdated", "vulnerable dependency", "vulnerable component", "cve-", "supply chain", "end of life"], "A06"),
-    (["logging", "monitoring", "audit log", "log injection", "without logging"], "A09"),
-    (["insecure design", "threat model", "business logic"], "A04"),
+    (["debug", "misconfig", "default config", "open port", "security group", "publicly exposed", "0.0.0.0/0", "directory listing", "verbose error", "root container", "privileged container", "allowprivilegeescalation", "running as root"], "A02"),
+    (["outdated", "vulnerable dependency", "vulnerable component", "cve-", "supply chain", "end of life", "unmaintained"], "A03"),
+    (["logging", "monitoring", "audit log", "log injection", "without logging", "alerting"], "A09"),
+    (["insecure design", "threat model", "business logic"], "A06"),
+    (["exception handling", "stack trace", "null pointer", "unhandled exception", "fail open", "error message containing sensitive"], "A10"),
     # softer fallbacks
-    (["sql", "injection"], "A03"),
-    (["encrypt", "tls", "ssl", "certificate", "crypto"], "A02"),
+    (["sql", "injection"], "A05"),
+    (["encrypt", "certificate", "crypto"], "A04"),
     (["auth", "login", "session"], "A07"),
     (["iam", "policy", "permission", "privilege", "public"], "A01"),
 ]
@@ -99,40 +130,27 @@ KEYWORD_MITRE = [
 ]
 
 # OWASP ASVS 5.0.0 (May 2025): ~350 requirements, 17 chapters, levels L1/L2/L3.
-# Requirement IDs use the v5.0.0-<chapter>.<section>.<requirement> format.
 ASVS_VERSION = "5.0.0"
 ASVS5_CHAPTERS = {
-    1: "V1 Encoding and Sanitization",
-    2: "V2 Validation and Business Logic",
-    3: "V3 Web Frontend Security",
-    4: "V4 API and Web Service",
-    5: "V5 File Handling",
-    6: "V6 Authentication",
-    7: "V7 Session Management",
-    8: "V8 Authorization",
-    9: "V9 Self-contained Tokens",
-    10: "V10 OAuth and OIDC",
-    11: "V11 Cryptography",
-    12: "V12 Secure Communication",
-    13: "V13 Configuration",
-    14: "V14 Data Protection",
-    15: "V15 Secure Coding and Architecture",
-    16: "V16 Security Logging and Error Handling",
-    17: "V17 WebRTC",
+    1: "V1 Encoding and Sanitization", 2: "V2 Validation and Business Logic", 3: "V3 Web Frontend Security",
+    4: "V4 API and Web Service", 5: "V5 File Handling", 6: "V6 Authentication", 7: "V7 Session Management",
+    8: "V8 Authorization", 9: "V9 Self-contained Tokens", 10: "V10 OAuth and OIDC", 11: "V11 Cryptography",
+    12: "V12 Secure Communication", 13: "V13 Configuration", 14: "V14 Data Protection",
+    15: "V15 Secure Coding and Architecture", 16: "V16 Security Logging and Error Handling", 17: "V17 WebRTC",
 }
 
-# Generic OWASP Top 10 -> ASVS 5.0 chapter fallback (used when no specific rule matches).
+# Generic OWASP Top 10:2025 -> ASVS 5.0 chapter fallback.
 ASVS_REFS = {
-    "A01": "ASVS v5.0.0 V8 Authorization / V2.3 Business Logic Security",
-    "A02": "ASVS v5.0.0 V11 Cryptography / V12 Secure Communication / V14 Data Protection",
-    "A03": "ASVS v5.0.0 V1 Encoding and Sanitization / V2.2 Input Validation",
-    "A04": "ASVS v5.0.0 V15 Secure Coding and Architecture / V2 Validation and Business Logic",
-    "A05": "ASVS v5.0.0 V13 Configuration / V3 Web Frontend Security",
-    "A06": "ASVS v5.0.0 V15.1-V15.2 Security Architecture and Dependencies (SBOM/remediation timeframes)",
+    "A01": "ASVS v5.0.0 V8 Authorization / V1.3.6 SSRF / V2.3 Business Logic Security",
+    "A02": "ASVS v5.0.0 V13 Configuration / V3 Web Frontend Security",
+    "A03": "ASVS v5.0.0 V15.1-V15.2 Security Architecture and Dependencies (SBOM/remediation timeframes)",
+    "A04": "ASVS v5.0.0 V11 Cryptography / V12 Secure Communication / V14 Data Protection",
+    "A05": "ASVS v5.0.0 V1 Encoding and Sanitization / V2.2 Input Validation",
+    "A06": "ASVS v5.0.0 V15 Secure Coding and Architecture / V2 Validation and Business Logic",
     "A07": "ASVS v5.0.0 V6 Authentication / V7 Session Management",
     "A08": "ASVS v5.0.0 V1.5 Safe Deserialization / V15 Secure Coding and Architecture",
     "A09": "ASVS v5.0.0 V16 Security Logging and Error Handling",
-    "A10": "ASVS v5.0.0 V1.3.6 SSRF / V4 API and Web Service",
+    "A10": "ASVS v5.0.0 V16.5 Error Handling / V2.2 Input Validation / V10.4.2 Fail Closed",
 }
 
 # Specific keyword -> ASVS 5.0 requirement (id, level, chapter). Ordered: most specific first.
@@ -196,22 +214,21 @@ ASVS5_SPECIFIC_REFS = [
     (["privileged container", "running as root", "runasuser", "allowprivilegeescalation"], "15.2.5", "L3", 15),
 ]
 
-# OWASP WSTG v4.2 test IDs (incl. v4.2 additions/merges reflected in the release notes).
+# OWASP WSTG v4.2 test IDs.
 WSTG_VERSION = "4.2"
 WSTG_REFS = {
-    "A01": "WSTG v4.2 ATHZ-02 Bypassing Authorization Schema / ATHZ Authorization Testing",
-    "A02": "WSTG v4.2 CRYP-01 Weak TLS / CRYP-04 Weak Encryption",
-    "A03": "WSTG v4.2 INPV Input Validation (INPV-11.1 LFI, INPV-08 SSI, INPV-13 Format String)",
-    "A04": "WSTG v4.2 BUSL Business Logic (BUSL-04 Process Timing, BUSL-09 Malicious File Upload)",
-    "A05": "WSTG v4.2 CONF-06 HTTP Methods incl. Method Overriding / CONF-07 HSTS / INFO-03 Metafiles",
-    "A06": "WSTG v4.2 INFO-08 Fingerprint Web Application Framework / Dependency & Patch Management",
+    "A01": "WSTG v4.2 ATHZ-02 Bypassing Authorization Schema / INPV-19 SSRF",
+    "A02": "WSTG v4.2 CONF-06 HTTP Methods incl. Method Overriding / CONF-07 HSTS / INFO-03 Metafiles",
+    "A03": "WSTG v4.2 INFO-08 Fingerprint Web Application Framework / Dependency & Patch Management",
+    "A04": "WSTG v4.2 CRYP-01 Weak TLS / CRYP-04 Weak Encryption",
+    "A05": "WSTG v4.2 INPV Input Validation (INPV-11.1 LFI, INPV-08 SSI, INPV-13 Format String)",
+    "A06": "WSTG v4.2 BUSL Business Logic (BUSL-04 Process Timing, BUSL-09 Malicious File Upload)",
     "A07": "WSTG v4.2 ATHN-03 Weak Lockout / ATHN-01 Credentials over Encrypted Channel / SESS-03 Fixation / SESS-09 Hijacking",
     "A08": "WSTG v4.2 BUSL-09 Malicious File Upload / INPV Deserialization & Integrity checks",
     "A09": "WSTG v4.2 ERRH-01 Improper Error Handling (stack traces merged in v4.2)",
-    "A10": "WSTG v4.2 INPV-19 SSRF",
+    "A10": "WSTG v4.2 ERRH-01 Improper Error Handling / APIT-01 API Testing",
 }
 
-# Extra WSTG v4.2 scenarios with no OWASP Top 10 home above.
 WSTG42_EXTRA = {
     "graphql": "WSTG v4.2 APIT-01 GraphQL API Testing (new in v4.2)",
     "dom clobbering": "WSTG v4.2 CLNT-01 DOM XSS (sources/sinks)",
@@ -220,16 +237,16 @@ WSTG42_EXTRA = {
 }
 
 MASVS_REFS = {
-    "A01": "MASVS-AUTH / MASVS-PLATFORM",
-    "A02": "MASVS-CRYPTO / MASVS-NETWORK",
-    "A03": "MASVS-CODE / MASVS-PLATFORM",
-    "A04": "MASVS-RESILIENCE / MASVS-ARCH",
-    "A05": "MASVS-PLATFORM / MASVS-NETWORK / MASVS-STORAGE",
-    "A06": "MASVS-CODE (dependency hygiene)",
-    "A07": "MASVS-AUTH / MASVS-STORAGE",
-    "A08": "MASVS-CODE / MASVS-RESILIENCE",
-    "A09": "MASVS-PRIVACY / logging best practices",
-    "A10": "MASVS-NETWORK / MASVS-PLATFORM",
+    "A01": "MASVS v2 (MASVS-AUTH / MASVS-PLATFORM / MASVS-NETWORK)",
+    "A02": "MASVS v2 (MASVS-PLATFORM / MASVS-NETWORK / MASVS-STORAGE)",
+    "A03": "MASVS v2 (MASVS-CODE: dependency hygiene / SBOM)",
+    "A04": "MASVS v2 (MASVS-CRYPTO / MASVS-NETWORK)",
+    "A05": "MASVS v2 (MASVS-CODE / MASVS-PLATFORM)",
+    "A06": "MASVS v2 (MASVS-RESILIENCE / MASVS-ARCH)",
+    "A07": "MASVS v2 (MASVS-AUTH / MASVS-STORAGE)",
+    "A08": "MASVS v2 (MASVS-CODE / MASVS-RESILIENCE)",
+    "A09": "MASVS v2 (MASVS-PRIVACY / logging best practices)",
+    "A10": "MASVS v2 (MASVS-CODE / MASVS-RESILIENCE)",
 }
 
 
@@ -244,51 +261,31 @@ def enrich_finding_dict(f: dict) -> dict:
     """Add OWASP/MITRE/ASVS/WSTG/MASVS references to a finding dict in-place."""
     cwe = str(f.get("cwe") or "")
     cwes = _extract_cwe_ids(cwe) + _extract_cwe_ids(str(f.get("rule_id") or "")) + _extract_cwe_ids(str(f.get("title") or ""))
-    # de-dupe preserve order
     seen = set(); cwes2 = []
     for c in cwes:
         if c not in seen:
             seen.add(c); cwes2.append(c)
     cwes = cwes2
 
-    hay = " ".join([str(f.get("title","")), str(f.get("message","")), str(f.get("rule_id","")), str(f.get("category",""))]).lower()
-
-    cwe_owasp = None
+    owasp_id = ""
     for c in cwes:
         if c in CWE_TO_OWASP:
-            cwe_owasp = CWE_TO_OWASP[c]
+            owasp_id = CWE_TO_OWASP[c]
             break
 
-    kw_owasp = None
-    for keywords, oid in KEYWORD_OWASP:
-        if any(k in hay for k in keywords):
-            kw_owasp = oid
-            break
+    hay = " ".join([
+        str(f.get("title") or ""), str(f.get("message") or ""), str(f.get("rule_id") or ""),
+        str(f.get("tool") or ""), str(f.get("category") or ""), cwe,
+    ]).lower()
 
-    # Prefer keyword when CWE mapping conflicts with a clear signal (CWE buckets are broad).
-    # e.g. CWE-798 -> A07 but leaked API key is better shown as A02/secret exposure;
-    # CWE-915 -> A08 but the finding is clearly SQL injection (A03).
-    strong_override = {
-        ("A07", "A02"), ("A07", "A03"), ("A07", "A01"), ("A07", "A05"),
-        ("A08", "A03"), ("A08", "A02"), ("A08", "A01"), ("A08", "A05"), ("A08", "A10"),
-        ("A01", "A03"), ("A01", "A02"), ("A01", "A05"), ("A01", "A10"),
-        ("A04", "A03"), ("A04", "A02"), ("A04", "A01"),
-        ("A06", "A03"), ("A06", "A02"),
-        ("A09", "A03"), ("A09", "A02"),
-    }
-    if cwe_owasp and kw_owasp and (cwe_owasp, kw_owasp) in strong_override:
-        owasp_id = kw_owasp
-    else:
-        owasp_id = cwe_owasp or kw_owasp
-
-    # Category fallback (only when still unknown)
     if not owasp_id:
-        cat = str(f.get("category") or "").lower()
-        if cat == "secrets":
-            owasp_id = "A02"
-        elif cat == "iac":
-            owasp_id = "A05"
+        for keywords, aid in KEYWORD_OWASP:
+            if any(k in hay for k in keywords):
+                owasp_id = aid
+                break
 
+    if not owasp_id and str(f.get("category") or "").lower() == "secrets":
+        owasp_id = "A07"  # Authentication Failures (credential exposure)
 
     mitre = []
     for keywords, techniques in KEYWORD_MITRE:
@@ -296,8 +293,9 @@ def enrich_finding_dict(f: dict) -> dict:
             for t in techniques:
                 if t not in mitre:
                     mitre.append(t)
+    if not mitre and str(f.get("category") or "").lower() == "secrets":
+        mitre = ["T1552 - Unsecured Credentials", "T1078 - Valid Accounts"]
 
-    # ASVS 5.0.0 specific requirement (preferred), else generic chapter fallback.
     asvs_id = ""
     asvs_level = ""
     asvs_chapter = ""
@@ -308,7 +306,6 @@ def enrich_finding_dict(f: dict) -> dict:
             asvs_chapter = ASVS5_CHAPTERS.get(ch_no, "")
             break
 
-    # WSTG v4.2 extras (GraphQL APIT-01, DOM XSS CLNT-01, INFO-05) override generic.
     wstg = WSTG_REFS.get(owasp_id, "") if owasp_id else ""
     for kw, ref in WSTG42_EXTRA.items():
         if kw in hay:
@@ -326,7 +323,7 @@ def enrich_finding_dict(f: dict) -> dict:
         wstg = _ch_fallback.get(asvs_chapter.split()[0], "")
 
     f["cwe_ids"] = cwes
-    f["owasp_top10"] = OWASP_TOP10_2021.get(owasp_id, "") if owasp_id else ""
+    f["owasp_top10"] = OWASP_TOP10_2025.get(owasp_id, "") if owasp_id else ""
     f["owasp_id"] = owasp_id or ""
     f["mitre_attack"] = mitre
     f["asvs_version"] = ASVS_VERSION if (asvs_id or owasp_id) else ""
@@ -347,3 +344,4 @@ def enrich_finding_dict(f: dict) -> dict:
     f["wstg_version"] = WSTG_VERSION if wstg else ""
     f["masvs"] = MASVS_REFS.get(owasp_id, "") if owasp_id else ""
     return f
+
