@@ -8,6 +8,34 @@ It combines **SAST, SCA, secrets scanning, IaC/config scanning**, and report gen
 
 ---
 
+## How it works (flow)
+
+```mermaid
+flowchart TD
+    A[User drops project folder / ZIP] --> B[SentinelScan web app receives input]
+    B --> C[Create temporary scan workspace]
+    C --> D[Run scanners in parallel]
+
+    D --> D1["Secrets<br/>Gitleaks / TruffleHog"]
+    D --> D2["SAST<br/>Semgrep / Bandit / Gosec"]
+    D --> D3["SCA / Dependencies<br/>OSV-Scanner / Grype / pip-audit / npm-audit / Trivy"]
+    D --> D4["IaC / Config<br/>Hadolint / Checkov / Terrascan / Kubescape"]
+
+    D1 --> E[Collect tool outputs]
+    D2 --> E
+    D3 --> E
+    D4 --> E
+
+    E --> F[Normalize findings into one format]
+    F --> G[Map to OWASP / CWE / MITRE / ASVS / WSTG / MASVS]
+    G --> H[Build scan report JSON]
+    H --> I["Show dashboard<br/>Summary / Charts / Findings / Details"]
+    H --> J["Save history locally<br/>JSON + HTML"]
+    H --> K["Export reports<br/>PDF / HTML / JSON / SARIF CLI"]
+```
+
+---
+
 ## What is this tool?
 
 SentinelScan is a lightweight DevSecOps/security assessment tool for developers and security learners who want a single dashboard instead of running many scanners separately.
