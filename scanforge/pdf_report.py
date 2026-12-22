@@ -748,9 +748,11 @@ def generate_html_report(report: dict) -> str:
       <circle cx="12" cy="12" r="1" fill="#ffffff"/>
       <circle cx="16.6" cy="9.1" r="1" fill="#ffffff"/>
     </svg>'''
+    favicon = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect rx='14' width='64' height='64' fill='%23111'/%3E%3Ccircle cx='32' cy='32' r='20' stroke='%23fff' stroke-width='2.5' fill='none'/%3E%3Ccircle cx='32' cy='32' r='13' stroke='%23fff' stroke-width='2' fill='none' opacity='.75'/%3E%3Ccircle cx='32' cy='32' r='6' stroke='%23fff' stroke-width='1.8' fill='none' opacity='.75'/%3E%3Cpath d='M32 32 L32 12 A20 20 0 0 1 48 20 Z' fill='%23ffffff' fill-opacity='.18' stroke='%23fff' stroke-opacity='.35' stroke-width='1'/%3E%3Cpath d='M32 32L48 20' stroke='%23fff' stroke-width='2.8' stroke-linecap='round'/%3E%3Ccircle cx='32' cy='32' r='2.2' fill='%23fff'/%3E%3Ccircle cx='42.5' cy='24.5' r='2.2' fill='%23fff'/%3E%3C/svg%3E"
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>SentinelScan Security Assessment Report - {e(s['target'])}</title>
+<link rel="icon" href="{favicon}">
 <style>
 :root{{--bg:#0b0b0b;--card:#121212;--card2:#161616;--border:#222;--text:#f3f3f3;--muted:#9a9a9a;}}
 *{{box-sizing:border-box}}
