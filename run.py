@@ -1,4 +1,4 @@
-﻿
+
 from __future__ import annotations
 
 import json as _json
@@ -882,7 +882,7 @@ INDEX_HTML = r"""<!doctype html>
         <div id="historyList" class="history-list"><div class="empty">No scan history yet.</div></div>
       </div>
 
-      <div class="section-title" id="detailsSection">Detailed Findings</div>
+      <div class="section-title" id="detailsSection">Findings &amp; PoC Evidence</div>
       <div id="noScanDetails" class="empty-state"><div class="empty-title">No scan results yet</div><div class="empty-sub">Run a scan to see detailed findings.</div></div>
       <div class="filters" id="detailsFilters">
         <select id="detailSort"><option value="sev">Sort: Critical -> Info</option><option value="sev-asc">Sort: Info -> Critical</option><option value="tool">Sort: Tool</option><option value="file">Sort: File</option></select>
@@ -931,7 +931,7 @@ INDEX_HTML = r"""<!doctype html>
     function saveBlob(blob, filename){ const url=window.URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download=filename; document.body.appendChild(a); a.click(); a.remove(); window.URL.revokeObjectURL(url); }
     function copyText(text, btn){ const done=()=>{ if(btn){ const old=btn.textContent; btn.textContent='Copied!'; setTimeout(()=>btn.textContent=old,1200); } }; if(navigator.clipboard&&navigator.clipboard.writeText){ navigator.clipboard.writeText(text).then(done).catch(()=>{ fallbackCopy(text); done(); }); } else { fallbackCopy(text); done(); } }
     function fallbackCopy(text){ const ta=document.createElement('textarea'); ta.value=text; ta.style.position='fixed'; ta.style.left='-9999px'; document.body.appendChild(ta); ta.select(); try{ document.execCommand('copy'); }catch(e){} ta.remove(); }
-    function findingToText(f,i){ const n=(i!=null)?(i+1)+'. ':''; return `${n}[${f.severity||'UNKNOWN'}] (${f.tool||''}) ${f.title||f.rule_id||'Finding'}\nFile: ${f.file_path||''}${f.line?':'+f.line:''}\nRule: ${f.rule_id||''}\nCWE: ${f.cwe||''}\nOWASP: ${f.owasp_top10||''}\nMITRE: ${(f.mitre_attack||[]).join(', ')}\nASVS: ${f.asvs||''}\nWSTG: ${f.wstg||''}\nMASVS: ${f.masvs||''}\nDetails: ${f.message||''}`; }
+    function findingToText(f,i){ const n=(i!=null)?(i+1)+'. ':''; return `${n}[${f.severity||'UNKNOWN'}] (${f.tool||''}) ${f.title||f.rule_id||'Finding'}\nFile: ${f.file_path||''}${f.line?':'+f.line:''}\nRule: ${f.rule_id||''}\nCWE: ${f.cwe||''}\nOWASP: ${f.owasp_top10||''}\nMITRE: ${(f.mitre_attack||[]).join(', ')}\nASVS: ${f.asvs||''}\nWSTG: ${f.wstg||''}\nMASVS: ${f.masvs||''}\nDetails: ${f.message||''}${f.code_snippet ? '\nPoC Code:\n'+String(f.code_snippet) : ''}`; }
 
     function resetResults(){
       if(resultsEl) resultsEl.innerHTML='';
@@ -939,7 +939,7 @@ INDEX_HTML = r"""<!doctype html>
       if(chartsArea) chartsArea.classList.add('hidden');
       if(downloadBar) downloadBar.classList.add('hidden');
       if(metaEl) metaEl.textContent='';
-      if(scanTime) scanTime.textContent='Local scan workspace';
+      if(scanTime) scanTime.textContent='Static Analysis Dashboard';
       charts.forEach(c=>{try{c.destroy();}catch(e){}});
       charts=[]; chartById={}; if(zoomChart){try{zoomChart.destroy();}catch(e){} zoomChart=null;}
       lastReport=null; window.__lastReport=null; window.__flatFindings=[]; window.__visibleFindings=[];
@@ -1122,7 +1122,7 @@ INDEX_HTML = r"""<!doctype html>
       if(steps){
         steps.innerHTML = (job.events||[]).map(ev=>{
           const st = ev.status || 'queued';
-          const dur = ev.duration_ms ? ` ? ${(ev.duration_ms/1000).toFixed(1)}s` : '';
+          const dur = ev.duration_ms ? ` in ${(ev.duration_ms/1000).toFixed(1)}s` : '';
           const extra = (st==='success' && ev.findings_count!=null) ? ` (${ev.findings_count} findings${dur})` : (st==='failed' ? ` (error${dur})` : (st==='skipped' ? ` (skipped${dur})` : (st==='running' ? ' (running...)' : '')));
           return `<div class="scan-step"><span class="name">${esc(ev.tool)}</span><span class="state ${esc(st)}">${esc(st)}${extra}</span></div>`;
         }).join('');
@@ -1228,11 +1228,27 @@ INDEX_HTML = r"""<!doctype html>
         const score = Math.max(0, Math.min(100, Math.round(100 - penalty)));
         const grade = score>=90?'A':score>=75?'B':score>=60?'C':score>=40?'D':'F';
         const risk = (c>0||h>=5)?'HIGH RISK':(h>0||m>0)?'MEDIUM RISK':(l>0||i>0)?'LOW RISK':'CLEAN';
-        summaryEl.innerHTML=[['Critical','CRITICAL'],['High','HIGH'],['Medium','MEDIUM'],['Low','LOW'],['Info','INFO']].map(([label,key])=>`
+        const ran = (data.scanner_results||[]).filter(s=>s.status==='success').length;
+        const totalTools = (data.scanner_results||[]).length;
+        const gradeBg = grade==='A'?'#166534':grade==='B'?'#1d4ed8':grade==='C'?'#a16207':grade==='D'?'#c2410c':'#991b1b';
+        const riskBg = risk==='HIGH RISK'?'#3a1212':risk==='MEDIUM RISK'?'#3a2a12':risk==='LOW RISK'?'#17301f':'#16301a';
+        const riskFg = risk==='HIGH RISK'?'#fda4a4':risk==='MEDIUM RISK'?'#fcd34d':risk==='LOW RISK'?'#86efac':'#86efac';
+        summaryEl.innerHTML=
+          `<div class="stat-card" style="min-width:260px;background:linear-gradient(180deg,#171717,#121212);border-color:#2a2a2a;">
+            <div class="label">AppSec Scorecard (MobSF-style)</div>
+            <div style="display:flex;align-items:center;gap:16px;margin-top:10px;">
+              <div style="width:78px;height:78px;border-radius:18px;display:flex;align-items:center;justify-content:center;font-size:46px;line-height:1;font-weight:800;color:#fff;background:${gradeBg};box-shadow:0 8px 24px rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.08);">${grade}</div>
+              <div>
+                <div style="font-size:30px;font-weight:800;color:#fff;line-height:1;">${score}<span style="font-size:14px;color:#9a9a9a;font-weight:600;">/100</span></div>
+                <div style="margin-top:8px;display:inline-flex;padding:4px 10px;border-radius:999px;font-size:11px;font-weight:700;background:${riskBg};color:${riskFg};">${risk}</div>
+                <div style="margin-top:6px;font-size:11px;color:#9a9a9a;">${esc(data.target_label||'Scanned target')}</div>
+              </div>
+            </div>
+          </div>` +
+          [['Critical','CRITICAL'],['High','HIGH'],['Medium','MEDIUM'],['Low','LOW'],['Info','INFO']].map(([label,key])=>`
           <div class="stat-card sev-${key}"><div class="label">${label}</div><div class="value">${sev[key]||0}</div></div>`).join('') +
-          `<div class="stat-card"><div class="label">Total</div><div class="value">${data.total_findings||0}</div></div>
-           <div class="stat-card"><div class="label">Tools Ran</div><div class="value">${(data.scanner_results||[]).filter(s=>s.status==='success').length}/${(data.scanner_results||[]).length}</div></div>
-           <div class="stat-card" style="background:linear-gradient(180deg,#171717,#121212);border-color:#2a2a2a;min-width:220px;"><div class="label">Security Score / Grade</div><div style="display:flex;align-items:center;gap:14px;margin-top:8px;"><div style="width:72px;height:72px;border-radius:18px;display:flex;align-items:center;justify-content:center;font-size:44px;line-height:1;font-weight:800;color:#fff;background:${grade==='A'?'#166534':grade==='B'?'#1d4ed8':grade==='C'?'#a16207':grade==='D'?'#c2410c':'#991b1b'};box-shadow:0 8px 24px rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.08);">${grade}</div><div><div style="font-size:28px;font-weight:800;color:#fff;line-height:1;">${score}<span style="font-size:14px;color:#9a9a9a;font-weight:600;">/100</span></div><div style="margin-top:8px;display:inline-flex;padding:4px 10px;border-radius:999px;font-size:11px;font-weight:700;background:${risk==='HIGH RISK'?'#3a1212':risk==='MEDIUM RISK'?'#3a2a12':risk==='LOW RISK'?'#17301f':'#16301a'};color:${risk==='HIGH RISK'?'#fda4a4':risk==='MEDIUM RISK'?'#fcd34d':risk==='LOW RISK'?'#86efac':'#86efac'};">${risk}</div></div></div></div>`;
+          `<div class="stat-card"><div class="label">Total Findings</div><div class="value">${data.total_findings||0}</div></div>
+           <div class="stat-card"><div class="label">Scanners Ran</div><div class="value">${ran}/${totalTools}</div></div>`;
       }
       const scanMessage=$('scanMessage');
       if(scanMessage){
@@ -1242,7 +1258,18 @@ INDEX_HTML = r"""<!doctype html>
           scanMessage.textContent=''; scanMessage.classList.add('hidden'); scanMessage.style.display='none';
         }
       }
-      if(metaEl) metaEl.innerHTML = `<strong>Target:</strong> ${esc(data.target_label||'')}<br><strong>Total findings:</strong> ${data.total_findings||0}<br><strong>Generated:</strong> ${esc(new Date().toLocaleString())}`;
+      const toolNames = (data.scanner_results||[]).map(s=>s.tool).filter(Boolean);
+      const ranNames = (data.scanner_results||[]).filter(s=>s.status==='success').map(s=>s.tool);
+      if(metaEl) metaEl.innerHTML = `
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px 16px;">
+          <div><strong>Target:</strong> ${esc(data.target_label||'')}</div>
+          <div><strong>Generated:</strong> ${esc(new Date().toLocaleString())}</div>
+          <div><strong>Profile:</strong> ${esc(data.profile||'full')}</div>
+          <div><strong>Total findings:</strong> ${data.total_findings||0}</div>
+          <div><strong>Scanners ran:</strong> ${ranNames.length}/${toolNames.length}</div>
+          <div><strong>Status:</strong> ${(data.total_findings||0)===0 ? '<span style="color:#86efac;font-weight:700;">No issues detected</span>' : '<span style="color:#fca5a5;font-weight:700;">Issues detected</span>'}</div>
+        </div>
+        <div style="margin-top:8px;"><strong>Tools:</strong> <span class="muted">${esc(ranNames.join(', ') || 'None')}</span></div>`;
       if(scanTime) scanTime.textContent='Report generated: '+new Date().toLocaleString();
       if(downloadBar) downloadBar.classList.remove('hidden');
       if(chartsArea) chartsArea.classList.remove('hidden');
@@ -1356,12 +1383,42 @@ INDEX_HTML = r"""<!doctype html>
                 ${f.masvs ? `<div><strong>MASVS:</strong> ${esc(f.masvs)}</div>` : ''}
                 ${f.message ? `<div><strong>Details:</strong> ${esc(f.message)}</div>` : ''}
                 ${f.recommendation ? `<div><strong>Recommendation:</strong> ${esc(f.recommendation)}</div>` : ''}
-                ${f.code_snippet ? `<details style="margin-top:8px;"><summary style="cursor:pointer;color:#e5e7eb;font-weight:600;">View vulnerable code (PoC)</summary><pre style="margin-top:8px;padding:10px;border:1px solid #2a2a2a;border-radius:8px;background:#0f0f0f;color:#d4d4d4;overflow:auto;white-space:pre-wrap;word-break:break-word;font-size:11px;line-height:1.5;"><code>${esc(f.code_snippet)}</code></pre></details>` : `<div class="muted" style="margin-top:6px;">Code snippet not available for this finding.</div>`}
+                ${f.code_snippet ? `<div class="poc-block" style="margin-top:10px;border:1px solid #2f2f2f;border-radius:10px;overflow:hidden;background:#0f0f0f;">
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 12px;background:#171717;border-bottom:1px solid #2a2a2a;flex-wrap:wrap;">
+                    <div style="font-size:12px;font-weight:700;color:#f3f3f3;">Vulnerable Code Evidence (PoC)</div>
+                    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                      <button class="copy-mini" data-copy-path="${esc(f.__fid)}">Copy path</button>
+                      <button class="copy-mini" data-copy-poc="${esc(f.__fid)}">Copy PoC</button>
+                    </div>
+                  </div>
+                  <div style="padding:10px 12px;font-size:11px;color:#d4d4d4;border-bottom:1px solid #1f1f1f;line-height:1.8;background:#141414;">
+                    <div><strong style="color:#f3f3f3;">Path:</strong> <code>${esc(f.file_path || 'N/A')}</code></div>
+                    <div><strong style="color:#f3f3f3;">Line:</strong> <code>${esc(f.line ? String(f.line) : 'N/A')}${f.end_line ? ' - ' + esc(String(f.end_line)) : ''}</code></div>
+                    <div class="muted">The highlighted line (<code>&gt;</code>) shows the vulnerable location. Verify the path/line in the source before fixing.</div>
+                  </div>
+                  <pre style="margin:0;padding:12px;color:#d4d4d4;overflow:auto;white-space:pre-wrap;word-break:break-word;font-size:11px;line-height:1.6;max-height:320px;"><code>${esc(f.code_snippet)}</code></pre>
+                </div>` : `<div class="muted" style="margin-top:8px;padding:10px;border:1px dashed #2a2a2a;border-radius:8px;">
+                  <div><strong style="color:#e5e5e5;">PoC location:</strong> <code>${esc(f.file_path || 'N/A')}</code>${f.line ? ` (line <code>${esc(String(f.line))}</code>)` : ''}</div>
+                  <div style="margin-top:4px;">No code snippet captured for this finding (common for dependency/IaC/binary findings). Re-scan a local source folder to capture PoC evidence.</div>
+                </div>`}
               </div>
             </div>`).join('') : `<div class="empty">${sr.status==='skipped' ? (sr.error||'Scanner skipped.') : sr.status==='failed' ? (sr.error||'Scan failed.') : ((window.__lastReport && (window.__lastReport.total_findings||0)===0) ? 'Scan completed. No vulnerabilities found.' : 'No findings reported for current filter.')}</div>`}
         </div>`;
       }).join('') || '<div class="empty">Scan completed. No vulnerabilities found.</div>';
 
+      // highlight PoC marker lines
+      resultsEl.querySelectorAll('.poc-block pre code').forEach(codeEl=>{
+        const raw = codeEl.textContent || '';
+        const lines = raw.split('\n');
+        if(lines.some(l=>l.startsWith('> '))){
+          codeEl.innerHTML = lines.map(l=>{
+            if(l.startsWith('> ')) return '<span style="display:block;background:rgba(239,68,68,.18);color:#fecaca;">'+esc(l)+'</span>';
+            return '<span style="display:block;color:#bdbdbd;">'+esc(l)+'</span>';
+          }).join('');
+        }
+      });
+      resultsEl.querySelectorAll('[data-copy-path]').forEach(btn=>{ btn.addEventListener('click', ()=>{ const fid=Number(btn.getAttribute('data-copy-path')); const f=(window.__flatFindings||[]).find(x=>Number(x.__fid)===fid); if(!f){ copyText('Path not available.', btn); return; } const p=(f.file_path||'') + (f.line?':'+f.line:''); copyText(p || 'Path not available.', btn); }); });
+      resultsEl.querySelectorAll('[data-copy-poc]').forEach(btn=>{ btn.addEventListener('click', ()=>{ const fid=Number(btn.getAttribute('data-copy-poc')); const f=(window.__flatFindings||[]).find(x=>Number(x.__fid)===fid); if(!f || !f.code_snippet){ copyText('No PoC snippet available.', btn); return; } const loc=(f.file_path||'N/A') + (f.line?':'+f.line:''); const poc=`Path: ${loc}\nRule: ${f.rule_id||f.title||''}\nSeverity: ${f.severity||'UNKNOWN'}\n\n${String(f.code_snippet)}`; copyText(poc, btn); }); });
       resultsEl.querySelectorAll('[data-copy-tool]').forEach(btn=>{ btn.addEventListener('click', ()=>{ const tool=btn.getAttribute('data-copy-tool'); const items=(window.__flatFindings||[]).filter(f=>f.tool===tool); if(!items.length){ copyText('No findings for '+tool, btn); return; } copyText(items.map((f,i)=>findingToText(f,i)).join('\n\n---\n\n'), btn); }); });
       resultsEl.querySelectorAll('[data-copy-fid]').forEach(btn=>{ btn.addEventListener('click', ()=>{ const fid=Number(btn.getAttribute('data-copy-fid')); const f=(window.__flatFindings||[]).find(x=>Number(x.__fid)===fid); if(f) copyText(findingToText(f), btn); }); });
     }

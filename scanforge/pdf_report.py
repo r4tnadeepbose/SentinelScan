@@ -1,4 +1,4 @@
-﻿"""Automated security assessment report generation (PDF + standalone HTML).
+"""Automated security assessment report generation (PDF + standalone HTML).
 
 Used by both the web UI (run.py) and the CLI (`--format pdf|html`).
 Input is the normalised report dict produced by scanforge.cli.to_json().
@@ -76,7 +76,7 @@ def _counts(findings: list[dict], key: str) -> list[tuple[str, int]]:
 def _top(findings: list[dict], key: str, n: int = 10, truncate: int = 60):
     out = []
     for k, v in _counts(findings, key)[:n]:
-        out.append(((k[:truncate] + "â€¦") if len(k) > truncate else k, v))
+        out.append(((k[:truncate] + "...") if len(k) > truncate else k, v))
     return out
 
 
@@ -89,18 +89,18 @@ def _truncate(text: str, n: int) -> str:
     if len(text) <= n:
         return text
     cut = text[:n - 1]
-    return cut.rsplit(" ", 1)[0] + "â€¦"
+    return cut.rsplit(" ", 1)[0] + "..."
 
 
 _SECRET_PATTERNS = [
-    (re.compile(r"-----BEGIN[A-Z ]*PRIVATE KEY-----.*?-----END[A-Z ]*PRIVATE KEY-----", re.S), "[PRIVATE KEY REDACTED]"),
-    (re.compile(r"(?i)\b(password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|client[_-]?secret)(\s*[:=]\s*)([\"']?)[^\s\"',;]+(?:[\"'])?"), r"\1\2\3***\3"),
-    (re.compile(r"sk_(?:test|live)_[A-Za-z0-9_\-]+"), "sk_***"),
+    (re.compile(r"-----BEGIN[A-Z ]*PRIVATE KEY-----.*-----END[A-Z ]*PRIVATE KEY-----", re.S), "[PRIVATE KEY REDACTED]"),
+    (re.compile(r"(i)\b(password|passwd|pwd|secret|token|api[_-]key|access[_-]key|client[_-]secret)(\s*[:=]\s*)([\"'])[^\s\"',;]+(:[\"'])"), r"\1\2\3***\3"),
+    (re.compile(r"sk_(:test|live)_[A-Za-z0-9_\-]+"), "sk_***"),
     (re.compile(r"ghp_[A-Za-z0-9]+"), "ghp_***"),
     (re.compile(r"AKIA[0-9A-Z]{16}"), "AKIA***"),
     (re.compile(r"AIza[0-9A-Za-z_\-]{10,}"), "AIza***"),
     (re.compile(r"https://hooks\.slack\.com/services/[^\s\"']+"), "https://hooks.slack.com/services/***"),
-    (re.compile(r"(?i)bearer\s+[A-Za-z0-9_\-\.=]+"), "Bearer ***"),
+    (re.compile(r"(i)bearer\s+[A-Za-z0-9_\-\.=]+"), "Bearer ***"),
     (re.compile(r"://[^/\s:@]+:[^/\s:@]+@"), "://***:***@"),
 ]
 
@@ -125,7 +125,7 @@ def _short_text(f: dict, limit: int = 320) -> str:
     elif msg and title and msg.lower().startswith(title.lower()):
         text = msg
     elif msg and title:
-        text = f"{title} â€” {msg}"
+        text = f"{title}  -  {msg}"
     else:
         text = title or msg
     return _truncate(_redact(text, f), limit)
@@ -144,7 +144,7 @@ def _display_path(f: dict) -> str:
         raw = "/".join(parts[-3:])
     if len(raw) > 48:
         parts = raw.split("/")
-        raw = "â€¦/" + "/".join(parts[-2:]) if len(parts) >= 2 else raw[:24] + "â€¦" + raw[-24:]
+        raw = ".../" + "/".join(parts[-2:]) if len(parts) >= 2 else raw[:24] + "..." + raw[-24:]
     return _redact(raw + suffix, f)
 
 
@@ -183,7 +183,7 @@ def _compact_standards(f: dict) -> str:
 
     wstg = str(f.get("wstg") or "")
     if wstg:
-        m = re.search(r"\b(ATHZ|ATHN|SESS|INPV|CONF|INFO|CRYP|BUSL|ERRH|CLNT|APIT)-\d+(?:\.\d+)?", wstg)
+        m = re.search(r"\b(ATHZ|ATHN|SESS|INPV|CONF|INFO|CRYP|BUSL|ERRH|CLNT|APIT)-\d+(:\.\d+)", wstg)
         if m:
             parts.append(("WSTG", "WSTG-" + m.group(0)))
         elif wstg.startswith("WSTG-"):
@@ -193,7 +193,7 @@ def _compact_standards(f: dict) -> str:
 
     mitre_codes: list[str] = []
     for item in f.get("mitre_attack") or []:
-        m = re.search(r"\bT\d{4}(?:\.\d{3})?\b", str(item))
+        m = re.search(r"\bT\d{4}(:\.\d{3})\b", str(item))
         if m and m.group(0) not in mitre_codes:
             mitre_codes.append(m.group(0))
     if mitre_codes:
@@ -204,7 +204,7 @@ def _compact_standards(f: dict) -> str:
         parts.append(("MASVS", _truncate(masvs.split("/")[0].strip(), 28)))
 
     if not parts:
-        return "â€”"
+        return " - "
     return "<br/>".join(f"<b>{_esc(label)}</b> {_esc(val)}" for label, val in parts)
 
 
@@ -951,8 +951,19 @@ def generate_pdf_bytes(report: dict) -> bytes:
             sev_name = str(f.get("severity") or "UNKNOWN").upper()
             loc = _display_path(f)
             title = _short_text(f, 180)
-            meta = f"{sev_name} | {f.get('tool','')} | {loc} | {f.get('cwe') or 'CWE: N/A'} | Status: New"
-            story.append(Paragraph(f"<b>{n}. {_esc(_pdf_text(title))}</b><br/><font size='8' color='#6b7280'>{_esc(_pdf_text(meta))}</font>", body))
+            raw_path = str(f.get("file_path") or "N/A")
+            line_no = f.get("line")
+            line_txt = str(line_no) if line_no else "N/A"
+            if f.get("end_line") and f.get("end_line") != line_no:
+                line_txt += f"-{f.get('end_line')}"
+            meta = f"{sev_name} | {f.get('tool','')} | {f.get('cwe') or 'CWE: N/A'} | Status: New"
+            story.append(Paragraph(
+                f"<b>{n}. {_esc(_pdf_text(title))}</b><br/>"
+                f"<font size='8' color='#374151'><b>Path:</b> {_esc(_pdf_text(raw_path))}<br/>"
+                f"<b>Line:</b> {_esc(_pdf_text(line_txt))} &nbsp;|&nbsp; <b>Location:</b> {_esc(_pdf_text(loc))}</font><br/>"
+                f"<font size='8' color='#6b7280'>{_esc(_pdf_text(meta))}</font>",
+                body
+            ))
             snippet = _pdf_text(f.get("code_snippet") or "")[:4000]
             story.append(Preformatted(snippet, code))
             story.append(Spacer(1, 4))
@@ -1021,7 +1032,31 @@ def generate_html_report(report: dict) -> str:
         conf = e(str(f.get('confidence') or ''))
         conf_html = f"<div class='muted'>Confidence: {conf} | Status: New</div>" if conf else "<div class='muted'>Status: New</div>"
         snippet = str(f.get('code_snippet') or '').strip()
-        poc_html = (f"<details><summary style='cursor:pointer;color:#ddd;'>View code (PoC)</summary><pre class='poc'>{e(_truncate(snippet, 1200))}</pre></details>" if snippet else "<span class='muted'>N/A</span>")
+        loc = _display_path(f)
+        if snippet:
+            # highlight marker line
+            esc_lines = []
+            for ln in _truncate(snippet, 1600).split('\n'):
+                if ln.startswith('> '):
+                    esc_lines.append(f"<span style='display:block;background:rgba(239,68,68,.18);color:#fecaca;'>{e(ln)}</span>")
+                else:
+                    esc_lines.append(f"<span style='display:block;'>{e(ln)}</span>")
+            line_no = f.get('line')
+            end_line = f.get('end_line')
+            line_txt = str(line_no) if line_no else 'N/A'
+            if end_line and end_line != line_no:
+                line_txt += f" - {end_line}"
+            poc_html = (f"<details open><summary style='cursor:pointer;color:#f3f3f3;font-weight:600;'>PoC Evidence (Path + Line + Code)</summary>"
+                        f"<div style='margin:8px 0;padding:8px 10px;border:1px solid #2a2a2a;border-radius:8px;background:#141414;font-size:12px;line-height:1.7;'>"
+                        f"<div><b>Path:</b> <code>{e(str(f.get('file_path') or 'N/A'))}</code></div>"
+                        f"<div><b>Line:</b> <code>{e(line_txt)}</code></div>"
+                        f"<div><b>Location:</b> <code>{e(loc)}</code></div>"
+                        f"</div>"
+                        f"<pre class='poc'>{''.join(esc_lines)}</pre></details>")
+        else:
+            line_no = f.get('line')
+            loc_txt = str(f.get('file_path') or 'N/A') + (f":{line_no}" if line_no else "")
+            poc_html = f"<span class='muted'>No snippet. Location: <code>{e(loc_txt)}</code></span>"
         rows += (f"<tr><td>{i}</td><td><span class='tag {sev_name}'>{sev_name}</span></td>"
                  f"<td>{e(str(f.get('tool') or ''))}</td><td><b>{e(_short_text(f))}</b>{rule_html}{conf_html}</td>"
                  f"<td><code>{e(_display_path(f))}</code></td><td>{_compact_standards(f)}</td><td>{poc_html}</td></tr>\n")
@@ -1078,7 +1113,25 @@ ul{{margin:8px 0 0 18px;padding:0}} li{{margin:6px 0;color:#d6d6d6}} li b{{color
 </style></head><body><div class="wrap">
 <div class="header"><div class="logo">{logo}</div><div class="brand"><h1>SentinelScan Security Assessment Report</h1><div class="sub">Local SAST / SCA / Secrets / IaC security scanner</div></div></div>
 <p class="meta">Target: <b>{e(s['target'])}</b> &middot; Generated: {e(s['date'])} &middot; Engine: SentinelScan</p>
-<p><span class="risk">Overall Risk: {e(s['risk'])}</span> <span class="risk" style="margin-left:8px;background:#1f2937;">Score: {s['score']}/100 (Grade {e(s['grade'])})</span></p>
+<div style="display:flex;gap:16px;align-items:stretch;flex-wrap:wrap;margin-top:12px;">
+  <div style="background:#161616;border:1px solid #2a2a2a;border-radius:16px;padding:16px 20px;display:flex;align-items:center;gap:16px;min-width:260px;">
+    <div style="width:72px;height:72px;border-radius:16px;display:flex;align-items:center;justify-content:center;font-size:42px;font-weight:800;color:#fff;background:{'#166534' if s['score']>=90 else '#1d4ed8' if s['score']>=75 else '#a16207' if s['score']>=60 else '#c2410c' if s['score']>=40 else '#991b1b'};">{e(str(s['grade']))}</div>
+    <div>
+      <div style="font-size:12px;color:#9a9a9a;text-transform:uppercase;letter-spacing:.05em;">Security Score</div>
+      <div style="font-size:30px;font-weight:800;color:#fff;line-height:1.1;">{s['score']}<span style="font-size:14px;color:#9a9a9a;">/100</span></div>
+      <div style="margin-top:8px;"><span class="risk" style="margin-top:0;">Overall Risk: {e(s['risk'])}</span></div>
+    </div>
+  </div>
+  <div style="background:#161616;border:1px solid #2a2a2a;border-radius:16px;padding:16px 20px;min-width:260px;flex:1;">
+    <div style="font-size:12px;color:#9a9a9a;text-transform:uppercase;letter-spacing:.05em;margin-bottom:8px;">Scan Info</div>
+    <div style="font-size:13px;color:#d6d6d6;line-height:1.8;">
+      <div><b>Target:</b> {e(s['target'])}</div>
+      <div><b>Profile:</b> {e(s.get('profile','full'))}</div>
+      <div><b>Scanners:</b> {s.get('scanners_ran',0)}/{s.get('scanners_total',0)} ran</div>
+      <div><b>Findings:</b> {s['total']} (unique: {s.get('unique_findings', s['total'])})</div>
+    </div>
+  </div>
+</div>
 <div class="card"><h2>Executive Summary</h2>
 <p>Total findings: <b>{s['total']}</b> &mdash; {e(s['risk_text'])}</p>
 <p class="muted" style="font-size:13px;line-height:1.7;color:#cfcfcf;">SentinelScan assessed the submitted project with the enabled scanners (secrets, SAST, SCA, IaC), sorted by severity. Standards mapping: OWASP Top 10:2025, CWE, MITRE ATT&amp;CK, ASVS 5.0.0 (L1-L3), WSTG v4.2, MASVS. Intel sources supported: CVE List V5, NVD, OSV, CISA KEV, EPSS. Paths are relative; secret-looking values are redacted.</p>
