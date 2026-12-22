@@ -1,8 +1,10 @@
 from __future__ import annotations
+
 import json
 from pathlib import Path
+
 from scanforge.models import Finding, normalize_severity
-from scanforge.scanners.base import Scanner
+from scanforge.scanners.base import ScanResult, Scanner
 
 
 _LEVEL = {"error": "HIGH", "warning": "MEDIUM", "info": "LOW", "style": "INFO", "ignore": "INFO"}
@@ -34,9 +36,8 @@ class HadolintScanner(Scanner):
             dockerfiles = [str(target / "Dockerfile")]
         return [self.binary, "--format", "json"] + dockerfiles[:50]
 
-    def run(self, target: Path, timeout: int = 300) -> "ScanResult":
+    def run(self, target: Path, timeout: int = 300) -> ScanResult:
         # custom run: skip if no dockerfiles
-        from scanforge.scanners.base import ScanResult
         dockerfiles = []
         for name in ("Dockerfile", "dockerfile", "Containerfile"):
             p = target / name
