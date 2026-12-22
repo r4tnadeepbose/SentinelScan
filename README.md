@@ -56,8 +56,7 @@ flowchart TD
     linkStyle default stroke:#8b949e,stroke-width:1.5px;
 ```
 
-<details>
-<summary>Plain-text flow (fallback)</summary>
+**Plain-text flow:**
 
 ```text
 User drops project folder / ZIP
@@ -76,8 +75,6 @@ User drops project folder / ZIP
   -> Save history locally (JSON + HTML)
   -> Export reports (PDF / HTML / JSON / SARIF CLI)
 ```
-
-</details>
 
 ---
 
