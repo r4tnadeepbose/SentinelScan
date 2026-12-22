@@ -1,4 +1,4 @@
-"""Automated security assessment report generation (PDF + standalone HTML).
+﻿"""Automated security assessment report generation (PDF + standalone HTML).
 
 Used by both the web UI (run.py) and the CLI (`--format pdf|html`).
 Input is the normalised report dict produced by scanforge.cli.to_json().
@@ -36,7 +36,17 @@ PALETTE = ["#2563eb", "#7c3aed", "#059669", "#dc2626", "#d97706",
 
 
 def _esc(text: Any) -> str:
-    return html.escape(str(text if text is not None else ""), quote=False)
+    s = str(text if text is not None else "")
+    repl = {
+        "\u2014": "-", "\u2013": "-", "\u2012": "-", "\u2212": "-",
+        "\u2018": "'", "\u2019": "'", "\u201c": '"', "\u201d": '"',
+        "\u2022": "-", "\u2026": "...", "\u00a0": " ", "\u200b": "", "\u00b7": "-",
+        "\u2192": "->", "\u2713": "OK", "\u2717": "X", "\r": "",
+    }
+    for k, v in repl.items():
+        s = s.replace(k, v)
+    s = "".join(ch for ch in s if ch in ("\n", "\t") or ord(ch) >= 32)
+    return html.escape(s, quote=False)
 
 
 def overall_risk(sev: dict[str, int]) -> tuple[str, str]:
@@ -66,7 +76,7 @@ def _counts(findings: list[dict], key: str) -> list[tuple[str, int]]:
 def _top(findings: list[dict], key: str, n: int = 10, truncate: int = 60):
     out = []
     for k, v in _counts(findings, key)[:n]:
-        out.append(((k[:truncate] + "…") if len(k) > truncate else k, v))
+        out.append(((k[:truncate] + "â€¦") if len(k) > truncate else k, v))
     return out
 
 
@@ -79,7 +89,7 @@ def _truncate(text: str, n: int) -> str:
     if len(text) <= n:
         return text
     cut = text[:n - 1]
-    return cut.rsplit(" ", 1)[0] + "…"
+    return cut.rsplit(" ", 1)[0] + "â€¦"
 
 
 _SECRET_PATTERNS = [
@@ -115,7 +125,7 @@ def _short_text(f: dict, limit: int = 320) -> str:
     elif msg and title and msg.lower().startswith(title.lower()):
         text = msg
     elif msg and title:
-        text = f"{title} — {msg}"
+        text = f"{title} â€” {msg}"
     else:
         text = title or msg
     return _truncate(_redact(text, f), limit)
@@ -134,7 +144,7 @@ def _display_path(f: dict) -> str:
         raw = "/".join(parts[-3:])
     if len(raw) > 48:
         parts = raw.split("/")
-        raw = "…/" + "/".join(parts[-2:]) if len(parts) >= 2 else raw[:24] + "…" + raw[-24:]
+        raw = "â€¦/" + "/".join(parts[-2:]) if len(parts) >= 2 else raw[:24] + "â€¦" + raw[-24:]
     return _redact(raw + suffix, f)
 
 
@@ -194,7 +204,7 @@ def _compact_standards(f: dict) -> str:
         parts.append(("MASVS", _truncate(masvs.split("/")[0].strip(), 28)))
 
     if not parts:
-        return "—"
+        return "â€”"
     return "<br/>".join(f"<b>{_esc(label)}</b> {_esc(val)}" for label, val in parts)
 
 
@@ -318,6 +328,108 @@ def _hbar_png(pairs: list[tuple[str, int]]) -> io.BytesIO | None:
     return buf
 
 
+def _vbar_png(pairs: list[tuple[str, int]]) -> io.BytesIO | None:
+    pairs = [(str(l), int(v)) for l, v in pairs if int(v) > 0]
+    if not pairs:
+        return None
+    try:
+        from PIL import Image, ImageDraw
+    except Exception:
+        return None
+    S = 2
+    n = len(pairs)
+    font = _font(22 * S)
+    value_font = _font(22 * S)
+    # measure label heights/widths
+    tmp = Image.new("RGB", (10, 10), "white")
+    td = ImageDraw.Draw(tmp)
+    labels = []
+    for l, _ in pairs:
+        txt = str(l)
+        if len(txt) > 22:
+            txt = txt[:20] + "..."
+        labels.append(txt)
+    max_label_w = max((td.textbbox((0, 0), t, font=font)[2] - td.textbbox((0, 0), t, font=font)[0]) for t in labels)
+    label_h = max((td.textbbox((0, 0), t, font=font)[3] - td.textbbox((0, 0), t, font=font)[1]) for t in labels)
+
+    left_pad = 60 * S
+    right_pad = 24 * S
+    top_pad = 34 * S
+    bottom_pad = 16 * S
+    chart_h = 210 * S
+    gap = 22 * S
+    min_bar_w = 48 * S
+    # bar width adapts to label width but stays reasonable
+    bar_w = max(min_bar_w, min(96 * S, max_label_w + 14 * S))
+    W = left_pad + n * bar_w + max(0, n - 1) * gap + right_pad
+    # label area: rotate labels if they are wider than slot
+    rotate = max_label_w > (bar_w + gap - 8 * S)
+    label_area_h = (max_label_w + 20 * S) if rotate else (label_h + 20 * S)
+    H = top_pad + chart_h + label_area_h + bottom_pad
+
+    img = Image.new("RGBA", (W, H), "white")
+    d = ImageDraw.Draw(img)
+    mx = max(v for _, v in pairs) or 1
+
+    # y-axis gridlines / ticks
+    ticks = 4
+    for t in range(ticks + 1):
+        val = mx * t / ticks
+        y = top_pad + chart_h - int(chart_h * t / ticks)
+        d.line([(left_pad - 8 * S, y), (W - right_pad, y)], fill="#e5e7eb", width=2)
+        txt = str(int(round(val)))
+        bbox = d.textbbox((0, 0), txt, font=font)
+        tw = bbox[2] - bbox[0]
+        th = bbox[3] - bbox[1]
+        d.text((left_pad - 14 * S - tw, y - th / 2), txt, fill="#6b7280", font=font)
+    # axis line
+    d.line([(left_pad - 2 * S, top_pad), (left_pad - 2 * S, top_pad + chart_h)], fill="#9ca3af", width=2)
+    d.line([(left_pad - 2 * S, top_pad + chart_h), (W - right_pad, top_pad + chart_h)], fill="#9ca3af", width=2)
+
+    for i, ((_, val), label) in enumerate(zip(pairs, labels)):
+        col = PALETTE[i % len(PALETTE)]
+        x0 = left_pad + i * (bar_w + gap)
+        bh = max(int(chart_h * val / mx), 4 * S)
+        y0 = top_pad + chart_h - bh
+        y1 = top_pad + chart_h
+        d.rectangle([x0, y0, x0 + bar_w, y1], fill=col)
+        # value on top
+        vtxt = str(val)
+        vb = d.textbbox((0, 0), vtxt, font=value_font)
+        vw = vb[2] - vb[0]
+        vh = vb[3] - vb[1]
+        d.text((x0 + (bar_w - vw) / 2, y0 - vh - 6 * S), vtxt, fill="#111827", font=value_font)
+        # x label
+        lb = d.textbbox((0, 0), label, font=font)
+        lw = lb[2] - lb[0]
+        lh = lb[3] - lb[1]
+        if rotate:
+            txt_img = Image.new("RGBA", (lw + 4 * S, lh + 4 * S), (255, 255, 255, 0))
+            td2 = ImageDraw.Draw(txt_img)
+            td2.text((0, 0), label, fill="#111827", font=font)
+            txt_img = txt_img.rotate(35, expand=1)
+            tx = x0 + max(0, (bar_w - txt_img.size[0]) // 2)
+            ty = top_pad + chart_h + 10 * S
+            img.paste(txt_img, (int(tx), int(ty)), txt_img)
+        else:
+            tx = x0 + (bar_w - lw) / 2
+            ty = top_pad + chart_h + 10 * S
+            d.text((tx, ty), label, fill="#111827", font=font)
+
+    # flatten alpha for PNG save
+    out = Image.new("RGB", img.size, "white")
+    out.paste(img, mask=img.split()[-1])
+    buf = io.BytesIO()
+    # scale down for PDF
+    max_w = 1400
+    if out.size[0] > max_w:
+        new_h = max(1, int(out.size[1] * (max_w / out.size[0])))
+        out = out.resize((max_w, new_h), Image.LANCZOS)
+    out.save(buf, format="PNG")
+    buf.seek(0)
+    return buf
+
+
 def _img_flowable(buf: io.BytesIO, width_mm: float, mm):
     from PIL import Image as PILImage
     from reportlab.platypus import Image
@@ -405,6 +517,27 @@ def _strip_common_prefix(findings: list[dict], report: dict) -> None:
                 f["file_path"] = p[len(prefix):]
 
 
+def _score_grade(sev: dict) -> tuple[int, str]:
+    c = int(sev.get("CRITICAL", 0) or 0)
+    h = int(sev.get("HIGH", 0) or 0)
+    m = int(sev.get("MEDIUM", 0) or 0)
+    l = int(sev.get("LOW", 0) or 0)
+    i = int(sev.get("INFO", 0) or 0)
+    penalty = c * 15 + h * 8 + m * 3 + l * 1 + i * 0.2
+    score = max(0, min(100, int(round(100 - penalty))))
+    if score >= 90:
+        grade = "A"
+    elif score >= 75:
+        grade = "B"
+    elif score >= 60:
+        grade = "C"
+    elif score >= 40:
+        grade = "D"
+    else:
+        grade = "F"
+    return score, grade
+
+
 def _summary(report: dict) -> dict[str, Any]:
     findings = _sorted_findings(report.get("findings") or [])
     _strip_common_prefix(findings, report)
@@ -412,12 +545,21 @@ def _summary(report: dict) -> dict[str, Any]:
     for s in SEV_ORDER:
         sev.setdefault(s, 0)
     risk, risk_text = overall_risk(sev)
+    score, grade = _score_grade(sev)
+    tools = report.get("scanner_results") or []
+    unique_rule_ids = {str(f.get("rule_id") or f.get("title") or "").strip() for f in findings if str(f.get("rule_id") or f.get("title") or "").strip()}
     return {
         "findings": findings, "sev": sev, "risk": risk, "risk_text": risk_text,
+        "score": score, "grade": grade,
         "total": report.get("total_findings", len(findings)),
         "target": (report.get("target_label") or report.get("target") or "Uploaded project"),
         "date": datetime.now().strftime("%Y-%m-%d %H:%M"),
-        "tools": report.get("scanner_results") or [],
+        "tools": tools,
+        "profile": str(report.get("profile") or "full"),
+        "history_id": str(report.get("history_id") or ""),
+        "scanners_ran": sum(1 for t in tools if str(t.get("status","")).lower() != "skipped"),
+        "scanners_total": len(tools),
+        "unique_findings": len(unique_rule_ids) or len(findings),
     }
 
 
@@ -428,15 +570,15 @@ def generate_pdf_bytes(report: dict) -> bytes:
     from reportlab.lib.pagesizes import A4
     from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
     from reportlab.lib.units import mm
-    from reportlab.platypus import (Image, PageBreak, Paragraph,
-                                    SimpleDocTemplate, Spacer, Table, TableStyle)
+    from reportlab.platypus import (Image, KeepTogether, PageBreak, Paragraph,
+                                    Preformatted, SimpleDocTemplate, Spacer, Table, TableStyle)
 
     s = _summary(report)
     findings, sev = s["findings"], s["sev"]
     buf = io.BytesIO()
     styles = getSampleStyleSheet()
     h1 = ParagraphStyle("h1x", parent=styles["Title"], fontSize=26, leading=30, textColor=colors.HexColor("#111827"), alignment=TA_LEFT)
-    h2 = ParagraphStyle("h2x", parent=styles["Heading1"], fontSize=16, leading=20, textColor=colors.HexColor("#1d4ed8"), spaceBefore=14, spaceAfter=8)
+    h2 = ParagraphStyle("h2x", parent=styles["Heading1"], fontSize=14, leading=18, textColor=colors.HexColor("#111827"), spaceBefore=12, spaceAfter=8)
     h3 = ParagraphStyle("h3x", parent=styles["Heading2"], fontSize=12, leading=15, textColor=colors.HexColor("#111827"), spaceBefore=10, spaceAfter=6)
     body = ParagraphStyle("bodyx", parent=styles["BodyText"], fontSize=10, leading=14, textColor=colors.HexColor("#374151"))
     body_indent = ParagraphStyle("bodyi", parent=body, leftIndent=14, firstLineIndent=0, spaceAfter=4, bulletIndent=0)
@@ -445,16 +587,32 @@ def generate_pdf_bytes(report: dict) -> bytes:
     cell_white = ParagraphStyle("cellw", parent=cell, textColor=colors.white, fontName="Helvetica-Bold")
     cell_white_big = ParagraphStyle("cellwb", parent=cell_white, fontSize=12, leading=14)
     mono = ParagraphStyle("monox", parent=small, fontName="Courier", fontSize=6.5, leading=8)
+    code = ParagraphStyle("codex", parent=small, fontName="Courier", fontSize=6.5, leading=8, backColor=colors.HexColor("#f8fafc"), borderPadding=(4,4,6))
     sev_styles = {
         sev_name: ParagraphStyle(f"sev_{sev_name}", parent=cell, textColor=colors.HexColor(hexcol), fontName="Helvetica-Bold")
         for sev_name, hexcol in SEV_HEX.items()
     }
 
+    def _pdf_text(text) -> str:
+        s = str(text if text is not None else "")
+        repl = {"\u2014":"-", "\u2013":"-", "\u2012":"-", "\u2212":"-",
+                "\u2018":"'", "\u2019":"'", "\u201c":'"', "\u201d":'"',
+                "\u2022":"-", "\u2026":"...", "\u00a0":" ", "\u200b":"", "\u00b7":"-",
+                "\u2192":"->", "\u2713":"OK", "\u2717":"X"}
+        for k, v in repl.items():
+            s = s.replace(k, v)
+        s = "".join(ch for ch in s if ch in ("\n", "\t") or (31 < ord(ch) < 127) or (160 <= ord(ch) <= 255))
+        try:
+            s.encode("latin-1")
+        except Exception:
+            s = s.encode("latin-1", "replace").decode("latin-1")
+        return s
+
     def P(txt, style=body):
-        return Paragraph(_esc(txt), style)
+        return Paragraph(_esc(_pdf_text(txt)), style)
 
     def bullet(title, text):
-        return Paragraph(f"- <b>{_esc(title)}:</b> {_esc(text)}", body_indent)
+        return Paragraph(f"- <b>{_esc(_pdf_text(title))}:</b> {_esc(_pdf_text(text))}", body_indent)
 
     def header_footer(canvas, doc):
         canvas.saveState()
@@ -484,22 +642,53 @@ def generate_pdf_bytes(report: dict) -> bytes:
     ]))
     story.append(banner)
     story.append(Spacer(1, 10))
-    story.append(P("Security Assessment Report", h1))
-    story.append(Spacer(1, 2))
 
-    risk_col = {"CRITICAL": "#7f1d1d", "HIGH": "#dc2626", "MEDIUM": "#d97706", "LOW": "#16a34a"}[s["risk"]]
+    risk_col = {"CRITICAL": "#7f1d1d", "HIGH": "#dc2626", "MEDIUM": "#d97706", "LOW": "#16a34a"}.get(s["risk"], "#374151")
+    score = s.get("score", 0)
+    grade = s.get("grade", "-")
+    grade_col = "#16a34a" if score >= 75 else "#d97706" if score >= 60 else "#dc2626"
+    if score < 40:
+        grade_col = "#7f1d1d"
+
+    # Big score/grade visual
+    score_style = ParagraphStyle("scorebig", parent=styles["Title"], fontSize=34, leading=38, textColor=colors.HexColor(grade_col), alignment=TA_CENTER, spaceAfter=0)
+    score_label = ParagraphStyle("scorelbl", parent=body, fontSize=9, leading=11, textColor=colors.HexColor("#6b7280"), alignment=TA_CENTER)
+    grade_style = ParagraphStyle("gradebig", parent=styles["Title"], fontSize=44, leading=48, textColor=colors.white, alignment=TA_CENTER, spaceAfter=0)
+    grade_label = ParagraphStyle("gradelbl", parent=body, fontSize=9, leading=11, textColor=colors.HexColor("#fde68a"), alignment=TA_CENTER)
+    score_card = Table([[
+        [Paragraph(f"<b>{score}/100</b>", score_style), Paragraph(f"{_esc(_pdf_text(s['risk']))}", score_label)],
+        [Paragraph(f"<b>{_esc(_pdf_text(str(grade)))}</b>", grade_style), Paragraph("SECURITY GRADE", grade_label)],
+    ]], colWidths=[340, 170])
+    score_card.setStyle(TableStyle([
+        ("BACKGROUND", (0,0), (0,0), colors.HexColor("#f9fafb")),
+        ("BACKGROUND", (1,0), (1,0), colors.HexColor(grade_col)),
+        ("BOX", (0,0), (-1,-1), 1, colors.HexColor("#d1d5db")),
+        ("INNERGRID", (0,0), (-1,-1), 1, colors.HexColor("#d1d5db")),
+        ("VALIGN", (0,0), (-1,-1), "MIDDLE"),
+        ("ALIGN", (0,0), (-1,-1), "CENTER"),
+        ("TOPPADDING", (0,0), (-1,-1), 14),
+        ("BOTTOMPADDING", (0,0), (-1,-1), 14),
+        ("LEFTPADDING", (0,0), (-1,-1), 10),
+        ("RIGHTPADDING", (0,0), (-1,-1), 10),
+    ]))
+    story.append(score_card)
+    story.append(Spacer(1, 10))
+
+    scanner_names = ", ".join([str(x.get('tool','')) for x in (s.get('tools') or []) if x.get('tool')]) or "N/A"
     info_data = [
-        [Paragraph("<b>Target</b>", cell), Paragraph(_esc(s["target"]), cell)],
-        [Paragraph("<b>Generated</b>", cell), Paragraph(_esc(s["date"]), cell)],
-        [Paragraph("<b>Scanners</b>", cell), Paragraph(_esc("Gitleaks, TruffleHog, Semgrep, OpenGrep, Checkov, Terrascan"), cell)],
-        [Paragraph("<b>Overall Risk</b>", cell_white), Paragraph(f"<b>{_esc(s['risk'])}</b>", cell_white_big)],
-        [Paragraph("<b>Summary</b>", cell), Paragraph(_esc(s["risk_text"]), cell)],
+        [Paragraph("<b>Target</b>", cell), Paragraph(_esc(_pdf_text(s["target"])), cell)],
+        [Paragraph("<b>Generated</b>", cell), Paragraph(_esc(_pdf_text(s["date"])), cell)],
+        [Paragraph("<b>Scan profile</b>", cell), Paragraph(_esc(_pdf_text(s.get("profile","full"))), cell)],
+        [Paragraph("<b>Scanners</b>", cell), Paragraph(_esc(_pdf_text(f"{s.get('scanners_ran',0)}/{s.get('scanners_total',0)} ran")) + "<br/>" + _esc(_pdf_text(scanner_names)), cell)],
+        [Paragraph("<b>Standards (latest)</b>", cell), Paragraph(_esc(_pdf_text("OWASP Top 10:2025, ASVS v5.0.0, OWASP WSTG v4.2, MITRE ATT&CK, CWE, OWASP MASVS v2")), cell)],
+        [Paragraph("<b>Overall Risk</b>", cell_white), Paragraph(f"<b>{_esc(_pdf_text(s['risk']))}</b>  |  Score: <b>{score}/100</b>  |  Grade: <b>{_esc(_pdf_text(str(grade)))}</b>", cell_white)],
+        [Paragraph("<b>Executive Summary</b>", cell), Paragraph(_esc(_pdf_text(s["risk_text"])) + f"<br/>Unique findings: <b>{s.get('unique_findings', s['total'])}</b>. Total findings: <b>{s['total']}</b>. Remediation status (this scan): <b>{s['total']} New</b>, 0 Persisting, 0 Confirmed Fixed.", cell)],
     ]
-    info = Table(info_data, colWidths=[95, 415])
+    info = Table(info_data, colWidths=[110, 400])
     info.setStyle(TableStyle([
-        ("BACKGROUND", (0, 3), (-1, 3), colors.HexColor(risk_col)),
-        ("TEXTCOLOR", (0, 3), (-1, 3), colors.white),
-        ("BACKGROUND", (0, 4), (-1, 4), colors.HexColor("#fef2f2" if s["risk"] in ("CRITICAL", "HIGH") else "#f0fdf4")),
+        ("BACKGROUND", (0, 5), (-1, 5), colors.HexColor(risk_col)),
+        ("TEXTCOLOR", (0, 5), (-1, 5), colors.white),
+        ("BACKGROUND", (0, 6), (-1, 6), colors.HexColor("#fef2f2" if s["risk"] in ("CRITICAL", "HIGH") else "#f0fdf4")),
         ("BOX", (0, 0), (-1, -1), 1, colors.HexColor(risk_col)),
         ("INNERGRID", (0, 0), (-1, -1), .5, colors.HexColor("#e5e7eb")),
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
@@ -541,7 +730,7 @@ def generate_pdf_bytes(report: dict) -> bytes:
     story.append(P("Recommendations (priority order):", h3))
     for title, text in _remediation(findings):
         story.append(bullet(title, text))
-    story.append(P("Standards mapping applied to every finding where applicable: OWASP Top 10 (2021), CWE, MITRE ATT&CK, "
+    story.append(P("Standards mapping applied to every finding where applicable: OWASP Top 10:2025, CWE, MITRE ATT&CK, "
                    "OWASP ASVS 5.0.0 (L1-L3), OWASP WSTG v4.2 and OWASP MASVS. Vulnerability intelligence sources supported by "
                    "SentinelScan: CVE List V5, NVD API 2.0 (CVSS/CWE/CPE), OSV (package advisories, incl. non-CVE), CISA KEV "
                    "and FIRST EPSS (see: python -m scanforge intel lookup --cve CVE-YYYY-NNNN).", body))
@@ -580,28 +769,28 @@ def generate_pdf_bytes(report: dict) -> bytes:
     pie = _pie_png(SEV_ORDER, [sev.get(k, 0) for k in SEV_ORDER])
     if pie:
         story.append(P("Severity Distribution", h3))
-        story.append(_img_flowable(pie, 165, mm))
+        story.append(_img_flowable(pie, 120, mm))
     tool_pairs = [(str(r.get("tool", "")), int(r.get("findings_count", 0) or 0)) for r in s["tools"]]
     tool_pairs = [(a, b) for a, b in tool_pairs if b > 0]
     if tool_pairs:
         story.append(P("Findings by Tool", h3))
-        buf_img = _hbar_png(tool_pairs)
+        buf_img = _vbar_png(tool_pairs)
         if buf_img:
-            story.append(_img_flowable(buf_img, 165, mm))
+            story.append(_img_flowable(buf_img, 120, mm))
     cat_pairs = [(k,v) for k,v in _top(findings, "category", 8) if str(k).lower() != "unknown"]
     if cat_pairs:
         story.append(P("Findings by Category", h3))
-        buf_img = _hbar_png(cat_pairs)
+        buf_img = _vbar_png(cat_pairs)
         if buf_img:
-            story.append(_img_flowable(buf_img, 165, mm))
+            story.append(_img_flowable(buf_img, 120, mm))
 
     owasp_pairs = [(k, v) for k, v in _top(findings, "owasp_top10", 10, 60) if k and str(k).lower() != "unknown"]
     if owasp_pairs:
-        story.append(P("3. OWASP Top 10 Mapping", h2))
-        buf_img = _hbar_png(owasp_pairs)
+        story.append(P("3. OWASP Top 10:2025 Mapping", h2))
+        buf_img = _vbar_png(owasp_pairs)
         if buf_img:
-            story.append(_img_flowable(buf_img, 165, mm))
-        ow_data = [[Paragraph("<b>OWASP Top 10</b>", cell_white), Paragraph("<b>Count</b>", cell_white)]]
+            story.append(_img_flowable(buf_img, 120, mm))
+        ow_data = [[Paragraph("<b>OWASP Top 10:2025</b>", cell_white), Paragraph("<b>Count</b>", cell_white)]]
         for k, v in owasp_pairs:
             ow_data.append([Paragraph(_esc(k), cell), Paragraph(str(v), cell)])
         ot = Table(ow_data, colWidths=[400, 70], repeatRows=1)
@@ -611,7 +800,46 @@ def generate_pdf_bytes(report: dict) -> bytes:
                                 ("LEFTPADDING", (0, 0), (-1, -1), 6), ("TOPPADDING", (0, 0), (-1, -1), 4), ("BOTTOMPADDING", (0, 0), (-1, -1), 4)]))
         story.append(ot)
 
-    story.append(P("4. Scanner Coverage", h2))
+    # Findings by category / top files
+    by_cat = {}
+    by_file = {}
+    for f in s["findings"]:
+        cat = (f.get("category") or f.get("type") or "other").lower()
+        by_cat[cat] = by_cat.get(cat, 0) + 1
+        fp = f.get("file_path") or ""
+        if fp:
+            by_file[fp] = by_file.get(fp, 0) + 1
+    if by_cat:
+        story.append(P("4. Findings Breakdown", h2))
+        cat_rows = [[Paragraph("<b>Category</b>", cell_white), Paragraph("<b>Count</b>", cell_white)]]
+        for k,v in sorted(by_cat.items(), key=lambda x:(-x[1], x[0])):
+            cat_rows.append([Paragraph(_esc(_pdf_text(k)), cell), Paragraph(_esc(_pdf_text(str(v))), cell)])
+        cat_t = Table(cat_rows, colWidths=[350, 160])
+        cat_t.setStyle(TableStyle([
+            ("BACKGROUND",(0,0),(-1,0),colors.HexColor("#374151")),
+            ("ROWBACKGROUNDS",(0,1),(-1,-1),[colors.white, colors.HexColor("#f9fafb")]),
+            ("BOX",(0,0),(-1,-1),0.75,colors.HexColor("#d1d5db")),
+            ("INNERGRID",(0,0),(-1,-1),0.25,colors.HexColor("#e5e7eb")),
+            ("PADDING",(0,0),(-1,-1),5),
+        ]))
+        story.append(cat_t)
+        if by_file:
+            story.append(Spacer(1, 6))
+            top_files = sorted(by_file.items(), key=lambda x:(-x[1], x[0]))[:10]
+            tf_rows = [[Paragraph("<b>Top Affected Files</b>", cell_white), Paragraph("<b>Findings</b>", cell_white)]]
+            for k,v in top_files:
+                tf_rows.append([Paragraph(_esc(_pdf_text(k)), cell), Paragraph(_esc(_pdf_text(str(v))), cell)])
+            tf_t = Table(tf_rows, colWidths=[430, 80])
+            tf_t.setStyle(TableStyle([
+                ("BACKGROUND",(0,0),(-1,0),colors.HexColor("#111827")),
+                ("ROWBACKGROUNDS",(0,1),(-1,-1),[colors.white, colors.HexColor("#f9fafb")]),
+                ("BOX",(0,0),(-1,-1),0.75,colors.HexColor("#d1d5db")),
+                ("INNERGRID",(0,0),(-1,-1),0.25,colors.HexColor("#e5e7eb")),
+                ("PADDING",(0,0),(-1,-1),5),
+            ]))
+            story.append(tf_t)
+        # renumber next section dynamically was already set; adjust label below
+    story.append(P("5. Scanner Coverage", h2))
     cov = [[Paragraph("<b>Tool</b>", cell_white), Paragraph("<b>Status</b>", cell_white),
             Paragraph("<b>Findings</b>", cell_white), Paragraph("<b>Note</b>", cell_white)]]
     for r in s["tools"]:
@@ -631,23 +859,8 @@ def generate_pdf_bytes(report: dict) -> bytes:
     story.append(P("Methodology: local static/secret/IaC scanning of the submitted project only. No data is sent to the internet by the "
                    "scan itself. Findings should be validated in context before deployment decisions.", body))
 
-    # Top affected files (quick hotspot view)
-    file_counts = Counter(_display_path(f).split(":")[0] for f in findings)
-    file_top = [(k, v) for k, v in file_counts.most_common(10) if k and k != "unknown"]
-    if file_top:
-        story.append(P("Top Affected Files", h3))
-        ff = [[Paragraph("<b>File</b>", cell_white), Paragraph("<b>Findings</b>", cell_white)]]
-        for k, v in file_top:
-            ff.append([Paragraph(_esc(k), mono), Paragraph(str(v), cell)])
-        ftt = Table(ff, colWidths=[410, 70], repeatRows=1)
-        ftt.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#111827")),
-                                 ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f9fafb")]),
-                                 ("GRID", (0, 0), (-1, -1), .5, colors.HexColor("#e5e7eb")),
-                                 ("LEFTPADDING", (0, 0), (-1, -1), 6), ("TOPPADDING", (0, 0), (-1, -1), 4), ("BOTTOMPADDING", (0, 0), (-1, -1), 4)]))
-        story.append(ftt)
-
     story.append(PageBreak())
-    story.append(P("5. Detailed Findings", h2))
+    story.append(P("6. Detailed Findings", h2))
     story.append(P(f"Total findings in this report: {s['total']}, sorted by severity. Severity is normalised "
                    f"(Critical > High > Medium > Low > Info/Unknown). Paths are relative to the scanned project; "
                    f"secret-looking values are redacted (full values remain in the JSON/SARIF download).", body))
@@ -665,6 +878,11 @@ def generate_pdf_bytes(report: dict) -> bytes:
             rule_id = _collapse(f.get("rule_id") or "")
             if rule_id and rule_id.lower() not in _short_text(f, 260).lower():
                 finding_html += f"<br/><font color=\"#6b7280\" size=\"7\">Rule: {_esc(_truncate(rule_id, 80))}</font>"
+            conf = _collapse(f.get("confidence") or "")
+            if conf:
+                finding_html += f"<br/><font color=\"#6b7280\" size=\"7\">Confidence: {_esc(conf)} | Status: New</font>"
+            else:
+                finding_html += "<br/><font color=\"#6b7280\" size=\"7\">Status: New</font>"
             rows_data.append([
                 Paragraph(str(i), cell),
                 Paragraph(f"<b>{_esc(sev_label)}</b>", sev_style),
@@ -673,7 +891,7 @@ def generate_pdf_bytes(report: dict) -> bytes:
                 Paragraph(_esc(_display_path(f)), mono),
                 Paragraph(_compact_standards(f), cell),
             ])
-        ft = Table(rows_data, colWidths=[20, 52, 52, 188, 88, 110], repeatRows=1)
+        ft = Table(rows_data, colWidths=[22, 50, 48, 185, 95, 110], repeatRows=1)
         style_cmds = [
             ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#111827")),
             ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#fcfcfd")]),
@@ -691,8 +909,35 @@ def generate_pdf_bytes(report: dict) -> bytes:
         ft.setStyle(TableStyle(style_cmds))
         story.append(ft)
 
+    # PoC / vulnerable code evidence
+    poc_items = [(i + 1, f) for i, f in enumerate(findings) if str(f.get("code_snippet") or "").strip()]
+    story.append(Spacer(1, 8))
+    story.append(P("7. Vulnerable Code Evidence (PoC)", h2))
+    if not poc_items:
+        story.append(P("No source code snippets were captured for the reported findings. Re-run a scan on a local source folder to capture line-level evidence.", body))
+    else:
+        story.append(P("Code snippets captured from the scanned source at the reported location (the vulnerable line is marked with '>'). Review in context before remediation.", body))
+        for n, f in poc_items[:80]:
+            sev_name = str(f.get("severity") or "UNKNOWN").upper()
+            loc = _display_path(f)
+            title = _short_text(f, 180)
+            meta = f"{sev_name} | {f.get('tool','')} | {loc} | {f.get('cwe') or 'CWE: N/A'} | Status: New"
+            story.append(Paragraph(f"<b>{n}. {_esc(_pdf_text(title))}</b><br/><font size='8' color='#6b7280'>{_esc(_pdf_text(meta))}</font>", body))
+            snippet = _pdf_text(f.get("code_snippet") or "")[:4000]
+            story.append(Preformatted(snippet, code))
+            story.append(Spacer(1, 4))
+        if len(poc_items) > 80:
+            story.append(P(f"... {len(poc_items) - 80} additional PoC snippets omitted from PDF (see JSON/HTML report for full details).", small))
+
+    story.append(Spacer(1, 8))
+    story.append(P("8. Risk Notes & Limitations", h2))
+    story.append(bullet("Static analysis only", "Results are based on source/config scanning. No runtime exploit validation was performed."))
+    story.append(bullet("False positives possible", "Validate findings in code context before making production changes."))
+    story.append(bullet("Coverage depends on tools", "Only scanners installed/available at scan time contributed results."))
+    story.append(bullet("Secret exposure", "If any real secret was detected, rotate/revoke it immediately and audit usage history."))
+
     story.append(PageBreak())
-    story.append(P("Appendix: Remediation Roadmap", h2))
+    story.append(P("9. Remediation Roadmap & Next Steps", h2))
     for title, text in _remediation(findings):
         story.append(bullet(title, text))
     story.append(Spacer(1, 6))
@@ -710,30 +955,48 @@ def generate_html_report(report: dict) -> str:
     findings, sev = s["findings"], s["sev"]
     e = _esc
 
-    def bar(label, val, mx, color):
-        pct = int(100 * val / mx) if mx else 0
-        return (f'<div class="bar-row"><span>{e(label)}</span>'
-                f'<div class="bar"><i style="width:{pct}%;background:{color}"></i></div><b>{val}</b></div>')
+    def vbar_chart(pairs, colors=None):
+        pairs = [(str(k), int(v)) for k, v in pairs if int(v) > 0]
+        if not pairs:
+            return "<p class='muted'>No data.</p>"
+        mx = max(v for _, v in pairs) or 1
+        cols = []
+        for i, (label, val) in enumerate(pairs):
+            color = colors[i % len(colors)] if colors else PALETTE[i % len(PALETTE)]
+            pct = max(4, int(100 * val / mx)) if mx else 4
+            cols.append(
+                f"<div class='vbar-col'>"
+                f"<div class='vbar-val'>{val}</div>"
+                f"<div class='vbar-track'><div class='vbar-fill' style='height:{pct}%;background:{e(color)}'></div></div>"
+                f"<div class='vbar-label' title='{e(label)}'>{e(label)}</div>"
+                f"</div>"
+            )
+        return f"<div class='vbar-chart'>{''.join(cols)}</div>"
 
     tool_pairs = [(str(r.get("tool", "")), int(r.get("findings_count", 0) or 0)) for r in s["tools"] if int(r.get("findings_count", 0) or 0) > 0]
-    mx_tool = max([v for _, v in tool_pairs], default=1)
-    tool_bars = "".join(bar(k, v, mx_tool, PALETTE[i % len(PALETTE)]) for i, (k, v) in enumerate(tool_pairs)) or "<p>No tool findings.</p>"
+    tool_bars = vbar_chart(tool_pairs) if tool_pairs else "<p class='muted'>No tool findings.</p>"
     mx_sev = max(sev.values(), default=1)
-    sev_bars = "".join(bar(k, sev.get(k, 0), mx_sev, SEV_HEX[k]) for k in SEV_ORDER)
+    sev_bars = "".join(
+        f'<div class="bar-row"><span>{e(k)}</span><div class="bar"><i style="width:{int(100*sev.get(k,0)/mx_sev) if mx_sev else 0}%;background:{SEV_HEX[k]}"></i></div><b>{sev.get(k,0)}</b></div>'
+        for k in SEV_ORDER
+    )
     owasp_pairs = [(k, v) for k, v in _top(findings, "owasp_top10", 10, 80) if k != "Unknown"]
-    mx_ow = max([v for _, v in owasp_pairs], default=1)
-    owasp_bars = "".join(bar(k, v, mx_ow, PALETTE[(i + 2) % len(PALETTE)]) for i, (k, v) in enumerate(owasp_pairs)) or "<p>No OWASP mapping.</p>"
+    owasp_bars = vbar_chart(owasp_pairs, colors=[PALETTE[(i + 2) % len(PALETTE)] for i in range(len(owasp_pairs))]) if owasp_pairs else "<p class='muted'>No OWASP mapping.</p>"
     recs = "".join(f"<li><b>{e(t)}:</b> {e(x)}</li>" for t, x in _remediation(findings))
     rows = ""
     for i, f in enumerate(findings, 1):
         sev_name = e(str(f.get("severity") or "UNKNOWN"))
         rule = _collapse(f.get("rule_id") or "")
         rule_html = f"<div class='muted'>{e(_truncate(rule, 90))}</div>" if rule and rule.lower() not in _short_text(f).lower() else ""
+        conf = e(str(f.get('confidence') or ''))
+        conf_html = f"<div class='muted'>Confidence: {conf} | Status: New</div>" if conf else "<div class='muted'>Status: New</div>"
+        snippet = str(f.get('code_snippet') or '').strip()
+        poc_html = (f"<details><summary style='cursor:pointer;color:#ddd;'>View code (PoC)</summary><pre class='poc'>{e(_truncate(snippet, 1200))}</pre></details>" if snippet else "<span class='muted'>N/A</span>")
         rows += (f"<tr><td>{i}</td><td><span class='tag {sev_name}'>{sev_name}</span></td>"
-                 f"<td>{e(str(f.get('tool') or ''))}</td><td><b>{e(_short_text(f))}</b>{rule_html}</td>"
-                 f"<td><code>{e(_display_path(f))}</code></td><td>{_compact_standards(f)}</td></tr>\n")
+                 f"<td>{e(str(f.get('tool') or ''))}</td><td><b>{e(_short_text(f))}</b>{rule_html}{conf_html}</td>"
+                 f"<td><code>{e(_display_path(f))}</code></td><td>{_compact_standards(f)}</td><td>{poc_html}</td></tr>\n")
     if not rows:
-        rows = "<tr><td colspan='6'>No findings.</td></tr>"
+        rows = "<tr><td colspan='7'>No findings.</td></tr>"
     cards = "".join(f'<div class="stat"><label>{k}</label><strong style="color:{SEV_HEX[k]}">{sev.get(k,0)}</strong></div>' for k in SEV_ORDER)
     tools_rows = "".join(
         f"<tr><td>{e(str(r.get('tool','')))}</td><td><span class='status {e(str(r.get('status','')).lower())}'>{e(str(r.get('status','')))}</span></td><td>{r.get('findings_count',0)}</td><td class='muted'>{e(_truncate(str(r.get('error','') or ''), 120))}</td></tr>"
@@ -756,8 +1019,8 @@ def generate_html_report(report: dict) -> str:
 <style>
 :root{{--bg:#0b0b0b;--card:#121212;--card2:#161616;--border:#222;--text:#f3f3f3;--muted:#9a9a9a;}}
 *{{box-sizing:border-box}}
-body{{font-family:Inter,Segoe UI,Arial,sans-serif;background:radial-gradient(circle at 50% 0%,#2a2a2a 0%,#141414 70%);color:var(--text);margin:0;padding:20px}}
-.wrap{{max-width:1280px;margin:0 auto;padding:24px 8px 60px}}
+body{{font-family:Inter,Segoe UI,Arial,sans-serif;background:radial-gradient(circle at 50% 0%,#2a2a2a 0%,#141414 70%);color:var(--text);margin:0;padding:0}}
+.wrap{{max-width:none;width:100%;margin:0;padding:16px 16px 40px;box-sizing:border-box}}
 .header{{display:flex;align-items:center;gap:14px;margin-bottom:18px}}
 .logo{{width:44px;height:44px;border-radius:50%;background:#111;border:1px solid #2a2a2a;display:flex;align-items:center;justify-content:center;flex:0 0 44px}}
 .brand h1{{font-size:28px;margin:0;letter-spacing:-.02em}} .brand .sub{{color:var(--muted);font-size:12px;margin-top:4px}}
@@ -769,7 +1032,14 @@ h2{{margin:0 0 12px;font-size:18px}} .muted{{color:var(--muted);font-size:12px}}
 .stat{{background:var(--card2);border:1px solid var(--border);border-radius:14px;padding:16px}} .stat label{{display:block;color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04em}} .stat strong{{font-size:28px}}
 .bar-row{{display:grid;grid-template-columns:280px 1fr 40px;gap:10px;align-items:center;margin:8px 0;font-size:13px;color:#ddd}}
 .bar{{background:#1d1d1d;border:1px solid #2a2a2a;border-radius:999px;height:14px;overflow:hidden}} .bar i{{display:block;height:100%}}
-table{{width:100%;border-collapse:collapse;font-size:13px}} th,td{{border-bottom:1px solid #1f1f1f;padding:10px;text-align:left;vertical-align:top}} th{{background:#161616;color:#cfcfcf;font-size:11px;text-transform:uppercase;letter-spacing:.04em}}
+.vbar-chart{{display:flex;align-items:flex-end;gap:18px;min-height:260px;padding:16px 8px 0;border-bottom:1px solid #2a2a2a;overflow-x:auto}}
+.vbar-col{{flex:1 1 70px;min-width:70px;max-width:140px;display:flex;flex-direction:column;align-items:center}}
+.vbar-val{{font-size:13px;font-weight:700;color:#f3f4f6;margin-bottom:6px}}
+.vbar-track{{width:100%;height:190px;display:flex;align-items:flex-end;justify-content:center}}
+.vbar-fill{{width:72%;min-height:4px;border-radius:8px 8px 0 0;box-shadow:0 4px 14px rgba(0,0,0,.25)}}
+.vbar-label{{margin-top:10px;font-size:12px;color:#d1d5db;text-align:center;line-height:1.3;word-break:break-word;min-height:34px}}
+.poc{{margin-top:8px;padding:10px;border:1px solid #2a2a2a;border-radius:8px;background:#0f0f0f;color:#d4d4d4;overflow:auto;white-space:pre-wrap;word-break:break-word;font-size:11px;line-height:1.5;max-height:260px}}
+table{{width:100%;border-collapse:collapse;font-size:13px;table-layout:fixed}} th,td{{border-bottom:1px solid #1f1f1f;padding:10px;text-align:left;vertical-align:top;word-break:break-word;overflow-wrap:anywhere;white-space:normal}} th{{background:#161616;color:#cfcfcf;font-size:11px;text-transform:uppercase;letter-spacing:.04em}}
 .tag{{font-size:10px;font-weight:700;padding:4px 8px;border-radius:999px;background:#1f1f1f;color:#cfcfcf;display:inline-block}} .tag.CRITICAL{{background:rgba(127,29,29,.28);color:#fecaca}} .tag.HIGH{{background:rgba(220,38,38,.16);color:#fca5a5}} .tag.MEDIUM{{background:rgba(250,204,21,.14);color:#facc15}} .tag.LOW{{background:rgba(96,165,250,.14);color:#93c5fd}} .tag.INFO,.tag.UNKNOWN{{background:#1f1f1f;color:#a3a3a3}}
 code{{background:#1d1d1d;color:#d4d4d4;padding:2px 6px;border-radius:6px;font-size:12px;word-break:break-all;border:1px solid #2a2a2a}}
 .status{{font-size:10px;padding:4px 8px;border-radius:999px;background:#1f1f1f;color:#aaa;font-weight:600;text-transform:lowercase}} .status.success{{background:rgba(52,211,153,.12);color:#34d399}} .status.failed{{background:rgba(239,68,68,.12);color:#fca5a5}} .status.skipped{{background:#1a1a1a;color:#888}}
@@ -778,17 +1048,18 @@ ul{{margin:8px 0 0 18px;padding:0}} li{{margin:6px 0;color:#d6d6d6}} li b{{color
 </style></head><body><div class="wrap">
 <div class="header"><div class="logo">{logo}</div><div class="brand"><h1>SentinelScan Security Assessment Report</h1><div class="sub">Local SAST / SCA / Secrets / IaC security scanner</div></div></div>
 <p class="meta">Target: <b>{e(s['target'])}</b> &middot; Generated: {e(s['date'])} &middot; Engine: SentinelScan</p>
-<p><span class="risk">Overall Risk: {e(s['risk'])}</span></p>
+<p><span class="risk">Overall Risk: {e(s['risk'])}</span> <span class="risk" style="margin-left:8px;background:#1f2937;">Score: {s['score']}/100 (Grade {e(s['grade'])})</span></p>
 <div class="card"><h2>Executive Summary</h2>
 <p>Total findings: <b>{s['total']}</b> &mdash; {e(s['risk_text'])}</p>
-<p class="muted" style="font-size:13px;line-height:1.7;color:#cfcfcf;">SentinelScan assessed the submitted project with the enabled scanners (secrets, SAST, SCA, IaC), sorted by severity. Standards mapping: OWASP Top 10, CWE, MITRE ATT&amp;CK, ASVS 5.0.0 (L1-L3), WSTG v4.2, MASVS. Intel sources supported: CVE List V5, NVD, OSV, CISA KEV, EPSS. Paths are relative; secret-looking values are redacted.</p>
+<p class="muted" style="font-size:13px;line-height:1.7;color:#cfcfcf;">SentinelScan assessed the submitted project with the enabled scanners (secrets, SAST, SCA, IaC), sorted by severity. Standards mapping: OWASP Top 10:2025, CWE, MITRE ATT&amp;CK, ASVS 5.0.0 (L1-L3), WSTG v4.2, MASVS. Intel sources supported: CVE List V5, NVD, OSV, CISA KEV, EPSS. Paths are relative; secret-looking values are redacted.</p>
 <ul>{recs}</ul></div>
 <div class="grid" style="margin-top:16px">{cards}<div class="stat"><label>Total</label><strong style="color:#fff">{s['total']}</strong></div></div>
 <div class="card"><h2>Severity Distribution</h2>{sev_bars}</div>
 <div class="card"><h2>Findings by Tool</h2>{tool_bars}</div>
-<div class="card"><h2>OWASP Top 10 Mapping</h2>{owasp_bars}</div>
+<div class="card"><h2>OWASP Top 10:2025 Mapping</h2>{owasp_bars}</div>
 <div class="card"><h2>Scanner Coverage</h2><div style="overflow:auto"><table><tr><th>Tool</th><th>Status</th><th>Findings</th><th>Note</th></tr>{tools_rows}</table></div></div>
 <div class="card"><h2>Detailed Findings ({s['total']})</h2>
-<div style="overflow:auto"><table><tr><th>#</th><th>Severity</th><th>Tool</th><th>Finding</th><th>File</th><th>OWASP/CWE/ASVS/WSTG/MITRE/MASVS</th></tr>{rows}</table></div></div>
+<div style="overflow:auto"><table><tr><th>#</th><th>Severity</th><th>Tool</th><th>Finding</th><th>File</th><th>OWASP/CWE/ASVS/WSTG/MITRE/MASVS</th><th>PoC Code</th></tr>{rows}</table></div></div>
 <p class="muted" style="margin-top:18px;">Automated local scan report by SentinelScan. Validate findings in context, rotate any real exposed secrets immediately, and re-scan after remediation. Use your browser's Print to PDF as an alternative to the server-generated PDF.</p>
 </div></body></html>"""
+

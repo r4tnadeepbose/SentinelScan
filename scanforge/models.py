@@ -38,6 +38,8 @@ class Finding:
     cwe: str = ""
     confidence: str = ""
     category: str = ""  # secrets|sast|iac
+    code_snippet: str = ""
+    recommendation: str = ""
     metadata: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:

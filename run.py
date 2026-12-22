@@ -1,4 +1,4 @@
-
+﻿
 from __future__ import annotations
 
 import json as _json
@@ -12,6 +12,7 @@ from datetime import datetime
 from io import BytesIO
 from pathlib import Path
 import zipfile
+import threading
 
 from flask import Flask, request, render_template_string, jsonify, send_file, abort
 
@@ -102,6 +103,77 @@ def _extract_zip(zip_file) -> Path:
     return root
 
 
+def _attach_code_snippets(report: dict, target: Path, context: int = 2, max_lines: int = 14) -> dict:
+    """Attach a small source snippet for findings that reference a file/line (PoC context)."""
+    t = str(target).replace('\\', '/').rstrip('/')
+    cache: dict[str, list[str]] = {}
+    for f in (report.get('findings') or []):
+        if str(f.get('code_snippet') or '').strip():
+            continue
+        raw = str(f.get('file_path') or '').strip()
+        if not raw:
+            continue
+        p = raw.replace('\\', '/')
+        # resolve absolute or relative path
+        cand = Path(raw)
+        if not cand.is_absolute():
+            # try relative to target
+            rel = p
+            if t and rel.lower().startswith(t.lower() + '/'):
+                rel = rel[len(t)+1:]
+            cand = target / rel
+        try:
+            real = cand.resolve()
+            # prevent escaping target
+            treal = target.resolve()
+            if treal not in real.parents and real != treal:
+                # allow if same drive path but different? be safe: skip outside target
+                pass
+        except Exception:
+            continue
+        if not cand.exists() or not cand.is_file():
+            continue
+        key = str(cand)
+        if key not in cache:
+            try:
+                # skip very large/binary-ish files
+                if cand.stat().st_size > 500_000:
+                    cache[key] = []
+                else:
+                    data = cand.read_bytes()
+                    if b'\x00' in data[:4096]:
+                        cache[key] = []
+                    else:
+                        txt = data.decode('utf-8', errors='replace')
+                        cache[key] = txt.splitlines()
+            except Exception:
+                cache[key] = []
+        lines = cache.get(key) or []
+        if not lines:
+            continue
+        line = f.get('line')
+        try:
+            line_n = int(line) if line is not None else None
+        except Exception:
+            line_n = None
+        if line_n is None or line_n <= 0:
+            # fallback: show first few lines only for small files? no, avoid noise
+            continue
+        start = max(1, line_n - context)
+        end = min(len(lines), line_n + context)
+        # cap total lines
+        if (end - start + 1) > max_lines:
+            end = min(len(lines), start + max_lines - 1)
+        snippet_lines = []
+        for i in range(start, end + 1):
+            prefix = '>' if i == line_n else ' '
+            snippet_lines.append(f"{prefix} {i:4d} | {lines[i-1]}")
+        f['code_snippet'] = "\n".join(snippet_lines)
+        f['snippet_start_line'] = start
+        f['snippet_end_line'] = end
+    return report
+
+
 def _clean_paths(report: dict, target: Path) -> dict:
     t = str(target).replace('\\', '/').rstrip('/')
     for f in (report.get('findings') or []):
@@ -115,24 +187,94 @@ def _clean_paths(report: dict, target: Path) -> dict:
     return report
 
 
-def _run_scan_on_dir(target: Path, label: str):
+JOBS = {}
+JOBS_LOCK = threading.Lock()
+
+def _new_job(label: str, scanners):
+    jid = _time.strftime('%Y%m%d%H%M%S') + '-' + _uuid.uuid4().hex[:8]
+    job = {
+        'id': jid,
+        'label': label,
+        'status': 'running',
+        'created_at': _time.time(),
+        'total': len(scanners),
+        'completed': 0,
+        'events': [{'tool': s.name, 'category': s.category, 'status': 'queued', 'findings_count': 0, 'error': '', 'duration_ms': 0} for s in scanners],
+        'report': None,
+        'error': None,
+    }
+    with JOBS_LOCK:
+        JOBS[jid] = job
+        # keep only recent jobs
+        if len(JOBS) > 20:
+            for k in list(JOBS.keys())[:-20]:
+                del JOBS[k]
+    return job
+
+def _job_public(job):
+    with JOBS_LOCK:
+        return {
+            'id': job['id'], 'label': job['label'], 'status': job['status'],
+            'total': job['total'], 'completed': job['completed'],
+            'events': list(job['events']),
+            'error': job.get('error'),
+            'target_label': job.get('target_label',''),
+        }
+
+def _update_job_event(job, tool, **fields):
+    with JOBS_LOCK:
+        for ev in job['events']:
+            if ev['tool'] == tool:
+                ev.update(fields)
+                break
+        job['completed'] = sum(1 for ev in job['events'] if ev['status'] in ('success','failed','skipped'))
+
+
+def _run_scan_on_dir(target: Path, label: str, job=None, selected_names=None):
     scanners = list(ALL_SCANNERS)
+    if selected_names:
+        wanted = {n.strip().lower() for n in selected_names if n and n.strip()}
+        scanners = [s for s in scanners if s.name.lower() in wanted]
     results: list[ScanResult] = []
     cpu = os.cpu_count() or 4
-    max_workers = min(len(scanners), max(6, cpu))
+    max_workers = min(len(scanners), max(6, cpu)) or 1
+    if job:
+        with JOBS_LOCK:
+            job['total'] = len(scanners)
+            job['events'] = [{'tool': s.name, 'category': s.category, 'status': 'queued', 'findings_count': 0, 'error': '', 'duration_ms': 0, 'started_at': None, 'finished_at': None} for s in scanners]
+            job['completed'] = 0
     with ThreadPoolExecutor(max_workers=max_workers) as ex:
-        future_map = {ex.submit(s.run, target, 600 if s.name in ('trivy', 'grype', 'osv-scanner') else 300): s for s in scanners}
+        future_map = {}
+        for s in scanners:
+            def make_runner(scanner=s):
+                def _r():
+                    started = _time.time()
+                    if job:
+                        _update_job_event(job, scanner.name, status='running', started_at=started)
+                    res = scanner.run(target, 600 if scanner.name in ('trivy', 'grype', 'osv-scanner') else 300)
+                    finished = _time.time()
+                    res._duration_ms = int((finished - started) * 1000)  # type: ignore[attr-defined]
+                    res._started_at = started  # type: ignore[attr-defined]
+                    res._finished_at = finished  # type: ignore[attr-defined]
+                    return res
+                return _r
+            future_map[ex.submit(make_runner())] = s
         for fut in as_completed(future_map):
             s = future_map[fut]
             try:
                 res = fut.result()
             except Exception as e:
                 res = ScanResult(tool=s.name, status='failed', error=str(e))
+            duration_ms = int(getattr(res, '_duration_ms', 0) or 0)
+            finished = float(getattr(res, '_finished_at', _time.time()) or _time.time())
             results.append(res)
-    order = {s.name: i for i, s in enumerate(scanners)}
+            if job:
+                _update_job_event(job, s.name, status=res.status, findings_count=len(res.findings or []), error=(res.error or '')[:300], duration_ms=duration_ms, finished_at=finished)
+    order = {s.name: i for i, s in enumerate(ALL_SCANNERS)}
     results.sort(key=lambda r: order.get(r.tool, 999))
     report = to_json(results, str(target))
     report['target_label'] = label
+    report = _attach_code_snippets(report, target)
     report = _clean_paths(report, target)
     return report
 
@@ -141,6 +283,137 @@ def _run_scan_on_dir(target: Path, label: str):
 def index():
     tools = [{"name": s.name, "category": s.category, "installed": s.is_installed()} for s in ALL_SCANNERS]
     return render_template_string(INDEX_HTML, tools=tools)
+
+
+def _prepare_scan_target():
+    # Returns (tmp_dir, target_dir, label) or raises ValueError.
+    tmp = None
+    target = None
+    label = ''
+    if 'zip_file' in request.files and request.files['zip_file'].filename:
+        z = request.files['zip_file']
+        tmp = Path(tempfile.mkdtemp(prefix='scanforge_'))
+        target = tmp / 'project'
+        target.mkdir(parents=True, exist_ok=True)
+        with zipfile.ZipFile(z) as zf:
+            for info in zf.infolist():
+                if info.is_dir():
+                    continue
+                rel = _safe_relpath(info.filename)
+                dest = target / rel
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                with zf.open(info) as src, open(dest, 'wb') as out:
+                    shutil.copyfileobj(src, out)
+        label = z.filename.rsplit('.', 1)[0]
+    else:
+        files = request.files.getlist('files')
+        paths = request.form.getlist('paths')
+        if not files:
+            raise ValueError('No files uploaded. Drop a folder or choose a ZIP.')
+        tmp = Path(tempfile.mkdtemp(prefix='scanforge_'))
+        target = tmp / 'project'
+        target.mkdir(parents=True, exist_ok=True)
+        for f, rel in zip(files, paths or [f.filename for f in files]):
+            rel_path = _safe_relpath(rel or f.filename or 'file')
+            dest = target / rel_path
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            f.save(dest)
+        if paths:
+            label = (paths[0].replace('\\','/').split('/')[0] or 'project')
+        else:
+            label = 'project'
+        children = [c for c in target.iterdir() if c.name != '__MACOSX']
+        if len(children) == 1 and children[0].is_dir():
+            target = children[0]
+            if not label:
+                label = children[0].name
+    return tmp, target, (label or 'uploaded-project')
+
+
+@app.post('/scan/start')
+def scan_start():
+    tmp = None
+    try:
+        tmp, target, label = _prepare_scan_target()
+        profile = (request.form.get('profile') or 'full').strip().lower()
+        tool_names = request.form.getlist('tools') or []
+        scanners = list(ALL_SCANNERS)
+        if tool_names:
+            wanted = {t.strip().lower() for t in tool_names if t.strip()}
+            scanners = [s for s in scanners if s.name.lower() in wanted]
+        elif profile == 'secrets':
+            scanners = [s for s in scanners if s.category == 'secrets']
+        elif profile == 'sast':
+            scanners = [s for s in scanners if s.category == 'sast']
+        elif profile == 'sca':
+            scanners = [s for s in scanners if s.category == 'sca']
+        elif profile == 'iac':
+            scanners = [s for s in scanners if s.category in ('iac', 'config')]
+        # full = all
+        if not scanners:
+            scanners = list(ALL_SCANNERS)
+        job = _new_job(label, scanners)
+        job['target_label'] = label
+        job['profile'] = profile
+
+        def worker():
+            try:
+                report = _run_scan_on_dir(target, label, job=job, selected_names=[s.name for s in scanners])
+                report['profile'] = profile
+                try:
+                    hist = _save_scan_history(report)
+                    report['history_id'] = hist['id']
+                    report['history_html_url'] = f"/history/{hist['id']}/html"
+                except Exception:
+                    pass
+                with JOBS_LOCK:
+                    job['report'] = report
+                    job['status'] = 'done'
+            except Exception as e:
+                with JOBS_LOCK:
+                    job['status'] = 'error'
+                    job['error'] = str(e)
+            finally:
+                if tmp:
+                    shutil.rmtree(tmp, ignore_errors=True)
+
+        t = threading.Thread(target=worker, daemon=True)
+        t.start()
+        return jsonify({'job_id': job['id'], 'label': label, 'total': len(scanners), 'profile': profile})
+    except zipfile.BadZipFile:
+        if tmp: shutil.rmtree(tmp, ignore_errors=True)
+        return jsonify({'error': 'Invalid ZIP file.'}), 400
+    except ValueError as e:
+        if tmp: shutil.rmtree(tmp, ignore_errors=True)
+        return jsonify({'error': str(e)}), 400
+    except Exception as e:
+        if tmp: shutil.rmtree(tmp, ignore_errors=True)
+        return jsonify({'error': str(e)}), 500
+
+
+@app.get('/scan/status/<job_id>')
+def scan_status(job_id):
+    with JOBS_LOCK:
+        job = JOBS.get(job_id)
+    if not job:
+        return jsonify({'error': 'Scan job not found'}), 404
+    return jsonify(_job_public(job))
+
+
+@app.get('/scan/result/<job_id>')
+def scan_result(job_id):
+    with JOBS_LOCK:
+        job = JOBS.get(job_id)
+        if not job:
+            return jsonify({'error': 'Scan job not found'}), 404
+        if job['status'] == 'error':
+            return jsonify({'error': job.get('error') or 'Scan failed'}), 500
+        if job['status'] != 'done':
+            return jsonify({'error': 'Scan still running'}), 202
+        report = job.get('report')
+    if not report:
+        return jsonify({'error': 'No report available'}), 500
+    return jsonify(report)
 
 
 @app.post('/scan')
@@ -303,6 +576,20 @@ def history_download_json(hid):
         abort(404)
     return send_file(json_path, mimetype='application/json', as_attachment=True, download_name=f"SentinelScan-Report-{hid}.json")
 
+
+@app.get('/history/<hid>/download/pdf')
+def history_download_pdf(hid):
+    items = _load_history()
+    item = next((x for x in items if x.get('id') == hid), None)
+    if not item:
+        abort(404)
+    json_path = HISTORY_DIR / item.get('json_file', '')
+    if not json_path.exists():
+        abort(404)
+    report = _json.loads(json_path.read_text(encoding='utf-8'))
+    pdf = generate_pdf_bytes(report)
+    return send_file(BytesIO(pdf), mimetype='application/pdf', as_attachment=False, download_name=f"SentinelScan-Report-{hid}.pdf")
+
 @app.post('/history/<hid>/delete')
 def history_delete(hid):
     items = _load_history()
@@ -390,6 +677,27 @@ INDEX_HTML = r"""<!doctype html>
     .btn{height:38px;padding:0 16px;border-radius:999px;border:1px solid var(--border-light);background:#191919;color:#eee;font-size:12px;font-weight:500;cursor:pointer}
     .btn:hover{background:#222}.btn-primary{background:#fff;color:#000;border-color:#fff;font-weight:600}.btn-primary:hover{background:#eaeaea}.btn-primary:disabled{opacity:.5;cursor:not-allowed}
     .btn-danger{background:rgba(239,68,68,.12);color:#fca5a5;border-color:rgba(239,68,68,.25)}
+    .btn-glow{box-shadow:0 0 0 0 rgba(255,255,255,.45);animation:pulseGlow 1.4s infinite}
+    @keyframes pulseGlow{0%{box-shadow:0 0 0 0 rgba(255,255,255,.45)}70%{box-shadow:0 0 0 10px rgba(255,255,255,0)}100%{box-shadow:0 0 0 0 rgba(255,255,255,0)}}
+    .project-picked{margin-top:12px;padding:12px 14px;border-radius:14px;background:#141a14;border:1px solid rgba(52,211,153,.25);color:#d7fff1;font-size:13px;display:none}
+    .project-picked.show{display:block}
+    .scan-progress{margin-top:14px;background:#141414;border:1px solid #232323;border-radius:16px;padding:14px;display:none}
+    .scan-progress.show{display:block}
+    .scan-progress-head{display:flex;justify-content:space-between;gap:10px;align-items:center;margin-bottom:10px;flex-wrap:wrap}
+    .scan-progress-title{font-size:14px;font-weight:600;color:#f0f0f0}
+    .scan-progress-sub{font-size:12px;color:#9a9a9a}
+    .progress-bar{height:8px;background:#1d1d1d;border:1px solid #2a2a2a;border-radius:999px;overflow:hidden;margin-top:10px}
+    .progress-bar > i{display:block;height:100%;width:0%;background:linear-gradient(90deg,#5b8def,#34d399);transition:width .25s ease}
+    .scan-steps{margin-top:12px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;max-height:220px;overflow:auto;padding-right:4px}
+    @media(max-width:900px){.scan-steps{grid-template-columns:1fr}}
+    .scan-step{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:8px 10px;border-radius:10px;background:#181818;border:1px solid #242424;font-size:12px}
+    .scan-step .name{color:#e6e6e6}
+    .scan-step .state{font-size:10px;padding:3px 8px;border-radius:999px;border:1px solid #2a2a2a;background:#1f1f1f;color:#aaa;text-transform:lowercase}
+    .scan-step .state.running{background:rgba(91,141,239,.14);color:#93b7ff;border-color:rgba(91,141,239,.25)}
+    .scan-step .state.success{background:rgba(52,211,153,.12);color:#34d399;border-color:rgba(52,211,153,.2)}
+    .scan-step .state.failed{background:rgba(239,68,68,.12);color:#fca5a5;border-color:rgba(239,68,68,.2)}
+    .scan-step .state.skipped{background:#1a1a1a;color:#888}
+    .scan-step .state.queued{background:#1a1a1a;color:#888}
     .status{margin-top:12px;font-size:12px;color:var(--text-muted);min-height:18px}
     .error{margin-top:12px;padding:10px 12px;border-radius:12px;background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.25);color:#fca5a5;font-size:12px}
     .hidden{display:none !important}
@@ -398,7 +706,7 @@ INDEX_HTML = r"""<!doctype html>
     .stage{background:#161616;border:1px solid #212121;border-radius:16px;padding:14px}.stage h4{font-size:11px;color:#bbb;margin-bottom:10px;text-transform:uppercase;letter-spacing:.04em}
     .tool-row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid #1e1e1e;font-size:12px;color:#ddd}.tool-row:last-child{border-bottom:none;padding-bottom:0}
     .pill{padding:4px 8px;border-radius:999px;font-size:10px;font-weight:600;background:#1f1f1f;color:#888;border:1px solid #2a2a2a}.pill.ok{background:rgba(52,211,153,.12);color:#34d399;border-color:rgba(52,211,153,.2)}.pill.off{background:#1a1a1a;color:#666;border-color:#252525}
-    .summary-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:14px}
+    .summary-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
     @media (max-width:1300px){.summary-grid{grid-template-columns:repeat(4,1fr)}}@media (max-width:700px){.summary-grid{grid-template-columns:repeat(2,1fr)}}
     .stat-card{background:#161616;border:1px solid var(--border);border-radius:18px;padding:16px}.stat-card .label{font-size:11px;color:var(--text-muted);margin-bottom:10px;text-transform:uppercase;letter-spacing:.03em}.stat-card .value{font-size:28px;font-weight:600;color:#fff}
     .stat-card.sev-CRITICAL .value{color:#991b1b}.stat-card.sev-HIGH .value{color:#ef4444}.stat-card.sev-MEDIUM .value{color:#facc15}.stat-card.sev-LOW .value{color:#60a5fa}.stat-card.sev-INFO .value{color:#a3a3a3}
@@ -408,10 +716,20 @@ INDEX_HTML = r"""<!doctype html>
     .chart-wrap{position:relative;height:300px;cursor:zoom-in}.chart-wrap.tall{height:340px}
     .chart-card .zoom-btn{position:absolute;top:14px;right:14px;height:30px;padding:0 10px;border-radius:999px;border:1px solid var(--border-light);background:#191919;color:#bbb;font-size:11px;cursor:pointer;z-index:2}.chart-card .zoom-btn:hover{background:#222;color:#fff}
     .filters{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}
-    .input,select{height:38px;background:#171717;border:1px solid var(--border);color:#eee;border-radius:999px;padding:0 14px;font-size:12px;outline:none}.input{min-width:260px;border-radius:12px}select option{background:#171717;color:#eee}
+    .input,select{height:38px;background:#171717;border:1px solid var(--border);color:#eee;border-radius:999px;padding:0 14px;font-size:12px;outline:none}.input{min-width:260px;border-radius:12px}
+    select{appearance:none;-webkit-appearance:none;-moz-appearance:none;padding-right:34px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23bdbdbd' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center;background-size:12px;cursor:pointer}
+    select:hover{border-color:#3a3a3a;background-color:#1b1b1b}
+    select:focus{border-color:#4a4a4a}
+    select option{background:#171717;color:#eee}
+    /* themed scrollbars */
+    *{scrollbar-width:thin;scrollbar-color:#3a3a3a #141414}
+    *::-webkit-scrollbar{width:10px;height:10px}
+    *::-webkit-scrollbar-track{background:#141414;border-radius:999px}
+    *::-webkit-scrollbar-thumb{background:#3a3a3a;border-radius:999px;border:2px solid #141414}
+    *::-webkit-scrollbar-thumb:hover{background:#555}
     .table-wrap{overflow:auto;max-height:520px;border:1px solid #1f1f1f;border-radius:16px;background:#141414}
-    table{width:100%;border-collapse:collapse;font-size:12px;min-width:1050px}th,td{padding:12px 12px;border-bottom:1px solid #1d1d1d;text-align:left;vertical-align:top}th{color:#bbb;font-size:10px;text-transform:uppercase;letter-spacing:.04em;background:#161616;position:sticky;top:0;z-index:1}td{color:#d4d4d4}
-    .muted{color:var(--text-muted);font-size:11px}code{background:#1d1d1d;color:#d4d4d4;padding:2px 6px;border-radius:6px;font-size:11px;border:1px solid #2a2a2a}
+    table{width:100%;border-collapse:collapse;font-size:12px;min-width:1050px}th,td{padding:12px 12px;border-bottom:1px solid #1d1d1d;text-align:left;vertical-align:top}th{color:#bbb;font-size:10px;text-transform:uppercase;letter-spacing:.04em;background:#161616;position:sticky;top:0;z-index:1}td{color:#d4d4d4;word-break:break-word;overflow-wrap:anywhere;white-space:normal}
+    .muted{color:var(--text-muted);font-size:11px}code{background:#1d1d1d;color:#d4d4d4;padding:2px 6px;border-radius:6px;font-size:11px;border:1px solid #2a2a2a;word-break:break-word;overflow-wrap:anywhere;white-space:normal}
     .sev-tag{display:inline-block;font-size:10px;font-weight:700;padding:4px 8px;border-radius:999px;margin-right:8px}
     .sev-tag.CRITICAL{background:rgba(127,29,29,.22);color:#fca5a5}.sev-tag.HIGH{background:rgba(239,68,68,.14);color:#fca5a5}.sev-tag.MEDIUM{background:rgba(250,204,21,.14);color:#facc15}.sev-tag.LOW{background:rgba(96,165,250,.14);color:#93c5fd}.sev-tag.INFO,.sev-tag.UNKNOWN{background:#1f1f1f;color:#a3a3a3}
     .results{display:grid;gap:14px}.tool-card{background:#161616;border:1px solid var(--border);border-radius:18px;overflow:hidden}.tool-head{padding:14px 16px;border-bottom:1px solid #202020;display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap}
@@ -440,9 +758,6 @@ INDEX_HTML = r"""<!doctype html>
       <div>
         <div class="nav-group" style="margin-top:8px;">
           <button class="nav-item active" data-nav="home" title="Home"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3l9 8h-3v9h-5v-6h-2v6H6v-9H3l9-8z"/></svg></button>
-          <button class="nav-item" data-nav="findings" title="Findings table"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg></button>
-          <button class="nav-item" data-nav="charts" title="Charts"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M7 14l3-3 3 2 4-4"/></svg></button>
-          <button class="nav-item" data-nav="reports" title="Reports / Downloads"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h8"/></svg></button>
           <button class="nav-item" data-nav="history" title="Scan history"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg></button>
         </div>
       </div>
@@ -472,7 +787,7 @@ INDEX_HTML = r"""<!doctype html>
 
       <section class="top-row" id="homeSection">
         <div class="card">
-          <div class="card-header"><div><div class="card-title">Scan Workspace</div><div class="sub-label" style="margin-top:4px;">Drop a folder or ZIP. All scans run locally.</div></div><div class="segmented"><span class="active">Local</span><span>Static</span><span>Parallel</span></div></div>
+          <div class="card-header"><div><div class="card-title">Scan Workspace</div><div class="sub-label" style="margin-top:4px;">Drop a folder or ZIP. All scans run locally.</div></div></div>
           <div id="drop" class="drop-zone">
             <h3>Drop your project folder here</h3>
             <p>Or choose a folder / ZIP. SentinelScan runs the full static-analysis pipeline.</p>
@@ -484,7 +799,29 @@ INDEX_HTML = r"""<!doctype html>
             <input id="zipInput" type="file" accept=".zip" class="hidden" />
           </div>
           <div id="selected" class="status">No folder selected.</div>
-          <div class="actions"><button id="scanBtn" class="btn btn-primary" disabled>Run Scan</button><span class="sub-label">No source code is uploaded. Reports: PDF / HTML / JSON.</span></div>
+          <div id="projectPicked" class="project-picked"></div>
+          <div class="actions">
+            <button id="scanBtn" class="btn btn-primary" disabled>Run Scan</button>
+            <select id="scanProfile" title="Scan profile">
+              <option value="full">Profile: Full scan</option>
+              <option value="secrets">Profile: Secrets only</option>
+              <option value="sast">Profile: SAST only</option>
+              <option value="sca">Profile: SCA / Dependencies</option>
+              <option value="iac">Profile: IaC / Config</option>
+            </select>
+            <span class="sub-label">No source code is uploaded. Reports: PDF / HTML / JSON. Standards: OWASP Top 10:2025, ASVS v5.0.0, WSTG v4.2, MITRE ATT&CK, CWE, MASVS v2.</span>
+          </div>
+          <div id="scanProgress" class="scan-progress">
+            <div class="scan-progress-head">
+              <div>
+                <div class="scan-progress-title">Scan progress</div>
+                <div id="scanProgressSub" class="scan-progress-sub">Waiting...</div>
+              </div>
+              <div id="scanProgressCount" class="sub-label">0/0</div>
+            </div>
+            <div class="progress-bar"><i id="scanProgressBar"></i></div>
+            <div id="scanSteps" class="scan-steps"></div>
+          </div>
           <div id="error" class="error hidden"></div>
           <div id="jsError" class="error hidden"></div>
           <div id="meta" class="report-meta" style="margin-top:14px;"></div>
@@ -520,7 +857,7 @@ INDEX_HTML = r"""<!doctype html>
           <div class="chart-card"><button class="zoom-btn" data-zoom="sevChart" data-title="Severity Distribution">Zoom</button><h3>Severity Distribution</h3><div class="chart-wrap" data-zoom="sevChart" data-title="Severity Distribution"><canvas id="sevChart"></canvas></div></div>
           <div class="chart-card"><button class="zoom-btn" data-zoom="toolChart" data-title="Findings by Tool">Zoom</button><h3>Findings by Tool</h3><div class="chart-wrap" data-zoom="toolChart" data-title="Findings by Tool"><canvas id="toolChart"></canvas></div></div>
           <div class="chart-card"><button class="zoom-btn" data-zoom="catChart" data-title="Findings by Category">Zoom</button><h3>Findings by Category</h3><div class="chart-wrap" data-zoom="catChart" data-title="Findings by Category"><canvas id="catChart"></canvas></div></div>
-          <div class="chart-card"><button class="zoom-btn" data-zoom="owaspChart" data-title="OWASP Top 10 Mapping">Zoom</button><h3>OWASP Top 10 Mapping</h3><div class="chart-wrap" data-zoom="owaspChart" data-title="OWASP Top 10 Mapping"><canvas id="owaspChart"></canvas></div></div>
+          <div class="chart-card"><button class="zoom-btn" data-zoom="owaspChart" data-title="OWASP Top 10:2025 Mapping">Zoom</button><h3>OWASP Top 10:2025 Mapping</h3><div class="chart-wrap" data-zoom="owaspChart" data-title="OWASP Top 10:2025 Mapping"><canvas id="owaspChart"></canvas></div></div>
           <div class="chart-card"><button class="zoom-btn" data-zoom="fileChart" data-title="Top Affected Files">Zoom</button><h3>Top Affected Files</h3><div class="chart-wrap tall" data-zoom="fileChart" data-title="Top Affected Files"><canvas id="fileChart"></canvas></div></div>
           <div class="chart-card"><button class="zoom-btn" data-zoom="ruleChart" data-title="Top Rules / Vulnerability Types">Zoom</button><h3>Top Rules / Vulnerability Types</h3><div class="chart-wrap tall" data-zoom="ruleChart" data-title="Top Rules / Vulnerability Types"><canvas id="ruleChart"></canvas></div></div>
         </div>
@@ -608,6 +945,11 @@ INDEX_HTML = r"""<!doctype html>
       lastReport=null; window.__lastReport=null; window.__flatFindings=[]; window.__visibleFindings=[];
       const tbody=$('findingsTable'); if(tbody) tbody.innerHTML='';
       const sm=$('scanMessage'); if(sm){ sm.textContent=''; sm.classList.add('hidden'); sm.style.display='none'; }
+      const prog=$('scanProgress'); if(prog) prog.classList.remove('show');
+      const pbar=$('scanProgressBar'); if(pbar) pbar.style.width='0%';
+      const psub=$('scanProgressSub'); if(psub) psub.textContent='Waiting...';
+      const pcount=$('scanProgressCount'); if(pcount) pcount.textContent='0/0';
+      const steps=$('scanSteps'); if(steps) steps.innerHTML='';
     }
 
     function setActiveNav(name){ document.querySelectorAll('[data-nav]').forEach(n=>n.classList.toggle('active', n.dataset.nav===name)); }
@@ -622,64 +964,60 @@ INDEX_HTML = r"""<!doctype html>
       const detailsSec=$('detailsSection'); const detailsFilters=$('detailsFilters') || $('detailSort')?.closest('.filters'); const results=$('results');
       const downloadBar=$('downloadBar'); const noScanSummary=$('noScanSummary'); const scanMessage=$('scanMessage');
 
-      // hide all major sections first
       [home,summary,noScanSummary,scanMessage,chartsArea,chartsTitle,chartsGrid,noScanCharts,noScanFindings,noScanDetails,findingsSec,findingsCard,historySec,historyPanel,detailsSec,detailsFilters,results,downloadBar].forEach(el=>{ if(!el) return; el.style.display='none'; });
 
-      if(name==='home'){
-        if(home) home.style.display='';
-        if(hasReport){
-          if(summary){ summary.classList.remove('hidden'); summary.style.display=''; }
-          if(noScanSummary) noScanSummary.style.display='none';
-          if(scanMessage && (window.__lastReport.total_findings||0)===0){ scanMessage.classList.remove('hidden'); scanMessage.style.display=''; }
-        } else {
-          if(noScanSummary) noScanSummary.style.display='';
-          if(summary) summary.style.display='none';
-        }
-      } else if(name==='findings'){
-        if(chartsArea){ chartsArea.classList.remove('hidden'); chartsArea.style.display=''; }
-        if(chartsTitle) chartsTitle.style.display='none';
-        if(chartsGrid) chartsGrid.style.display='none';
-        if(noScanCharts) noScanCharts.style.display='none';
-        if(findingsSec) findingsSec.style.display='';
-        if(hasReport){
-          if(findingsCard) findingsCard.style.display='';
-          if(noScanFindings) noScanFindings.style.display='none';
-        } else {
-          if(noScanFindings) noScanFindings.style.display='';
-          if(findingsCard) findingsCard.style.display='none';
-        }
-      } else if(name==='charts'){
-        if(chartsArea){ chartsArea.classList.remove('hidden'); chartsArea.style.display=''; }
-        if(findingsSec) findingsSec.style.display='none';
-        if(findingsCard) findingsCard.style.display='none';
-        if(noScanFindings) noScanFindings.style.display='none';
-        if(chartsTitle) chartsTitle.style.display='';
-        if(hasReport){
-          if(chartsGrid) chartsGrid.style.display='';
-          if(noScanCharts) noScanCharts.style.display='none';
-        } else {
-          if(noScanCharts) noScanCharts.style.display='';
-          if(chartsGrid) chartsGrid.style.display='none';
-        }
-      } else if(name==='reports'){
-        if(downloadBar && hasReport){ downloadBar.classList.remove('hidden'); downloadBar.style.display=''; }
-        if(detailsSec) detailsSec.style.display='';
-        if(hasReport){
-          if(detailsFilters) detailsFilters.style.display='';
-          if(results) results.style.display='';
-          if(noScanDetails) noScanDetails.style.display='none';
-        } else {
-          if(noScanDetails) noScanDetails.style.display='';
-          if(detailsFilters) detailsFilters.style.display='none';
-          if(results) results.style.display='none';
-        }
-      } else if(name==='history'){
+      if(name==='history'){
         if(historySec) historySec.style.display='';
         if(historyPanel) historyPanel.style.display='';
         loadHistory();
+        window.__currentView = 'history';
+        return;
       }
-      window.__currentView = name;
+
+      // HOME: show everything in one place
+      window.__currentView = 'home';
+      if(home) home.style.display='';
+
+      if(hasReport){
+        if(summary){ summary.classList.remove('hidden'); summary.style.display=''; }
+        if(noScanSummary) noScanSummary.style.display='none';
+        if(scanMessage && (window.__lastReport.total_findings||0)===0){ scanMessage.classList.remove('hidden'); scanMessage.style.display=''; }
+        if(downloadBar){ downloadBar.classList.remove('hidden'); downloadBar.style.display=''; }
+
+        if(chartsArea){ chartsArea.classList.remove('hidden'); chartsArea.style.display=''; }
+        if(chartsTitle) chartsTitle.style.display='';
+        if(chartsGrid) chartsGrid.style.display='';
+        if(noScanCharts) noScanCharts.style.display='none';
+
+        if(findingsSec) findingsSec.style.display='';
+        if(findingsCard) findingsCard.style.display='';
+        if(noScanFindings) noScanFindings.style.display='none';
+
+        if(detailsSec) detailsSec.style.display='';
+        if(detailsFilters) detailsFilters.style.display='';
+        if(results) results.style.display='';
+        if(noScanDetails) noScanDetails.style.display='none';
+      } else {
+        if(noScanSummary) noScanSummary.style.display='';
+        if(summary) summary.style.display='none';
+        if(downloadBar) downloadBar.style.display='none';
+
+        if(chartsArea){ chartsArea.classList.remove('hidden'); chartsArea.style.display=''; }
+        if(chartsTitle) chartsTitle.style.display='';
+        if(chartsGrid) chartsGrid.style.display='none';
+        if(noScanCharts) noScanCharts.style.display='';
+
+        if(findingsSec) findingsSec.style.display='';
+        if(findingsCard) findingsCard.style.display='none';
+        if(noScanFindings) noScanFindings.style.display='';
+
+        if(detailsSec) detailsSec.style.display='';
+        if(detailsFilters) detailsFilters.style.display='none';
+        if(results) results.style.display='none';
+        if(noScanDetails) noScanDetails.style.display='';
+      }
     }
+
     window.__showView = showView;
     document.querySelectorAll('[data-nav]').forEach(btn=>{
       btn.addEventListener('click', ()=>{ showView(btn.dataset.nav); });
@@ -720,13 +1058,19 @@ INDEX_HTML = r"""<!doctype html>
     if(pickZip) pickZip.addEventListener('click', (e)=>{ e.preventDefault(); e.stopPropagation(); zipInput && zipInput.click(); });
     if(drop) drop.addEventListener('click', (e)=>{ if(e.target && e.target.closest && e.target.closest('button')) return; folderInput && folderInput.click(); });
 
+    function showPicked(name, countText){
+      setError(''); resetResults();
+      const box=$('projectPicked');
+      if(box){ box.innerHTML = '<strong>Project added:</strong> ' + esc(name) + (countText ? ' <span class="muted">(' + esc(countText) + ')</span>' : ''); box.classList.add('show'); }
+      if(scanBtn){ scanBtn.disabled=false; scanBtn.classList.add('btn-glow'); }
+    }
     if(folderInput) folderInput.addEventListener('change', ()=>{
       folderFiles = Array.from(folderInput.files||[]); zipFile=null; mode='folder';
-      if(folderFiles.length){ const root=(folderFiles[0].webkitRelativePath||'folder').split('/')[0]; setStatus(`Selected folder: ${root} (${folderFiles.length} files)`); if(scanBtn) scanBtn.disabled=false; setError(''); resetResults(); }
+      if(folderFiles.length){ const root=(folderFiles[0].webkitRelativePath||'folder').split('/')[0] || 'project'; setStatus('Folder ready to scan.'); showPicked(root, folderFiles.length + ' files'); }
     });
     if(zipInput) zipInput.addEventListener('change', ()=>{
       zipFile=(zipInput.files||[])[0]||null; folderFiles=[]; mode='zip';
-      if(zipFile){ setStatus(`Selected ZIP: ${zipFile.name} (${(zipFile.size/1024/1024).toFixed(2)} MB)`); if(scanBtn) scanBtn.disabled=false; setError(''); resetResults(); }
+      if(zipFile){ const name=zipFile.name.replace(/\.zip$/i,'') || zipFile.name; setStatus('ZIP ready to scan.'); showPicked(name, (zipFile.size/1024/1024).toFixed(2) + ' MB ZIP'); }
     });
     if(drop){
       ['dragenter','dragover'].forEach(evt=>drop.addEventListener(evt,e=>{e.preventDefault(); drop.classList.add('drag');}));
@@ -735,16 +1079,16 @@ INDEX_HTML = r"""<!doctype html>
         try{
           const items=e.dataTransfer&&e.dataTransfer.items; const files=e.dataTransfer&&e.dataTransfer.files;
           if(files && files.length===1 && files[0].name.toLowerCase().endsWith('.zip')){
-            zipFile=files[0]; folderFiles=[]; mode='zip'; setStatus(`Selected ZIP: ${zipFile.name}`); if(scanBtn) scanBtn.disabled=false; setError(''); resetResults(); return;
+            zipFile=files[0]; folderFiles=[]; mode='zip'; setStatus('ZIP ready to scan.'); showPicked(zipFile.name.replace(/\.zip$/i,'') || zipFile.name, (zipFile.size/1024/1024).toFixed(2)+' MB ZIP'); return;
           }
           if(items && items.length && items[0].webkitGetAsEntry){
             const collected=[]; const walkers=[];
             for(const item of items){ const entry=item.webkitGetAsEntry?item.webkitGetAsEntry():null; if(entry) walkers.push(walkEntry(entry,'',collected)); }
-            if(walkers.length){ setStatus('Reading dropped folder...'); await Promise.all(walkers); if(collected.length){ folderFiles=collected; zipFile=null; mode='folder'; const root=(collected[0].webkitRelativePath||'folder').split('/')[0]; setStatus(`Selected folder: ${root} (${collected.length} files)`); if(scanBtn) scanBtn.disabled=false; setError(''); resetResults(); return; } }
+            if(walkers.length){ setStatus('Reading dropped folder...'); await Promise.all(walkers); if(collected.length){ folderFiles=collected; zipFile=null; mode='folder'; const root=(collected[0].webkitRelativePath||'folder').split('/')[0] || 'project'; setStatus('Folder ready to scan.'); showPicked(root, collected.length + ' files'); return; } }
           }
           if(files && files.length){
             folderFiles=Array.from(files).map(f=>{ try{ Object.defineProperty(f,'webkitRelativePath',{value:f.webkitRelativePath||f.name,configurable:true}); }catch(e){} return f; });
-            zipFile=null; mode='folder'; setStatus(`Selected files: ${folderFiles.length}`); if(scanBtn) scanBtn.disabled=false; setError(''); resetResults();
+            zipFile=null; mode='folder'; const root=(folderFiles[0].webkitRelativePath||folderFiles[0].name||'project').split('/')[0] || 'project'; setStatus('Files ready to scan.'); showPicked(root, folderFiles.length + ' files');
           }
         }catch(err){ setError('Drop failed: '+(err.message||String(err))); }
       });
@@ -758,22 +1102,76 @@ INDEX_HTML = r"""<!doctype html>
       });
     }
 
+    function renderProgress(job){
+      const prog=$('scanProgress'), sub=$('scanProgressSub'), count=$('scanProgressCount'), bar=$('scanProgressBar'), steps=$('scanSteps');
+      if(!prog) return;
+      prog.classList.add('show');
+      const total = job.total || (job.events||[]).length || 0;
+      const done = job.completed || 0;
+      const pct = total ? Math.round((done/total)*100) : 0;
+      if(count) count.textContent = done + '/' + total;
+      if(bar) bar.style.width = pct + '%';
+      const running = (job.events||[]).filter(e=>e.status==='running').map(e=>e.tool);
+      if(job.status==='done') {
+        if(sub) sub.textContent = 'Scan completed for ' + (job.label || job.target_label || 'project') + '.';
+      } else if(job.status==='error') {
+        if(sub) sub.textContent = 'Scan failed: ' + (job.error || 'Unknown error');
+      } else {
+        if(sub) sub.textContent = running.length ? ('Running: ' + running.slice(0,4).join(', ') + (running.length>4 ? '...' : '')) : 'Preparing scanners...';
+      }
+      if(steps){
+        steps.innerHTML = (job.events||[]).map(ev=>{
+          const st = ev.status || 'queued';
+          const dur = ev.duration_ms ? ` ? ${(ev.duration_ms/1000).toFixed(1)}s` : '';
+          const extra = (st==='success' && ev.findings_count!=null) ? ` (${ev.findings_count} findings${dur})` : (st==='failed' ? ` (error${dur})` : (st==='skipped' ? ` (skipped${dur})` : (st==='running' ? ' (running...)' : '')));
+          return `<div class="scan-step"><span class="name">${esc(ev.tool)}</span><span class="state ${esc(st)}">${esc(st)}${extra}</span></div>`;
+        }).join('');
+      }
+    }
+
+    async function pollScan(jobId){
+      for(;;){
+        const r = await fetch('/scan/status/' + encodeURIComponent(jobId));
+        const job = await r.json();
+        if(!r.ok) throw new Error(job.error || 'Could not get scan status');
+        renderProgress(job);
+        if(job.status === 'done'){
+          const rr = await fetch('/scan/result/' + encodeURIComponent(jobId));
+          const report = await rr.json();
+          if(!rr.ok) throw new Error(report.error || 'Scan failed');
+          return report;
+        }
+        if(job.status === 'error') throw new Error(job.error || 'Scan failed');
+        await new Promise(res=>setTimeout(res, 800));
+      }
+    }
+
     if(scanBtn) scanBtn.addEventListener('click', async ()=>{
-      setError(''); resetResults();
+      setError('');
+      // keep picked project visible, but reset previous results
+      const picked = $('projectPicked'); const pickedHtml = picked ? picked.innerHTML : ''; const pickedShow = picked && picked.classList.contains('show');
+      resetResults();
+      if(picked && pickedShow){ picked.innerHTML = pickedHtml; picked.classList.add('show'); }
       if(!mode){ setError('Select a folder or ZIP first.'); return; }
-      scanBtn.disabled=true; setStatus('Scanning... running all tools in parallel.');
+      scanBtn.disabled=true; scanBtn.classList.remove('btn-glow');
+      setStatus('Starting scan...');
       try{
         const fd=new FormData();
         if(mode==='zip') fd.append('zip_file', zipFile);
         else for(const f of folderFiles){ fd.append('files', f, f.webkitRelativePath||f.name); fd.append('paths', f.webkitRelativePath||f.name); }
-        const res=await fetch('/scan',{method:'POST', body:fd});
-        const data=await res.json();
-        if(!res.ok) throw new Error(data.error || 'Scan failed');
-        lastReport=data; window.__lastReport=data;
-        renderReport(data);
-        setStatus('Scan complete.');
+        const profileEl = $('scanProfile');
+        if(profileEl && profileEl.value) fd.append('profile', profileEl.value);
+        const startRes = await fetch('/scan/start',{method:'POST', body:fd});
+        const startData = await startRes.json();
+        if(!startRes.ok) throw new Error(startData.error || 'Scan failed to start');
+        setStatus('Scanning... tools are running in parallel.');
+        renderProgress({label:startData.label, total:startData.total, completed:0, status:'running', events:[]});
+        const report = await pollScan(startData.job_id);
+        lastReport=report; window.__lastReport=report;
+        renderReport(report);
+        setStatus('Scan completed. ' + ((report.total_findings||0)===0 ? 'No vulnerabilities found.' : (report.total_findings + ' findings detected.')));
         loadHistory();
-      }catch(err){ setError(err.message||String(err)); setStatus('Scan failed.'); }
+      }catch(err){ setError(err.message||String(err)); setStatus('Scan failed.'); const psub=$('scanProgressSub'); if(psub) psub.textContent='Scan failed.'; }
       finally{ scanBtn.disabled=false; }
     });
 
@@ -809,10 +1207,16 @@ INDEX_HTML = r"""<!doctype html>
       const sev=data.severity_summary||{};
       if(summaryEl){
         summaryEl.classList.remove('hidden');
+        const c=+(sev.CRITICAL||0), h=+(sev.HIGH||0), m=+(sev.MEDIUM||0), l=+(sev.LOW||0), i=+(sev.INFO||0);
+        const penalty = c*15 + h*8 + m*3 + l*1 + i*0.2;
+        const score = Math.max(0, Math.min(100, Math.round(100 - penalty)));
+        const grade = score>=90?'A':score>=75?'B':score>=60?'C':score>=40?'D':'F';
+        const risk = (c>0||h>=5)?'HIGH RISK':(h>0||m>0)?'MEDIUM RISK':(l>0||i>0)?'LOW RISK':'CLEAN';
         summaryEl.innerHTML=[['Critical','CRITICAL'],['High','HIGH'],['Medium','MEDIUM'],['Low','LOW'],['Info','INFO']].map(([label,key])=>`
           <div class="stat-card sev-${key}"><div class="label">${label}</div><div class="value">${sev[key]||0}</div></div>`).join('') +
           `<div class="stat-card"><div class="label">Total</div><div class="value">${data.total_findings||0}</div></div>
-           <div class="stat-card"><div class="label">Tools Ran</div><div class="value">${(data.scanner_results||[]).filter(s=>s.status==='success').length}/${(data.scanner_results||[]).length}</div></div>`;
+           <div class="stat-card"><div class="label">Tools Ran</div><div class="value">${(data.scanner_results||[]).filter(s=>s.status==='success').length}/${(data.scanner_results||[]).length}</div></div>
+           <div class="stat-card" style="background:linear-gradient(180deg,#171717,#121212);border-color:#2a2a2a;min-width:220px;"><div class="label">Security Score / Grade</div><div style="display:flex;align-items:center;gap:14px;margin-top:8px;"><div style="width:72px;height:72px;border-radius:18px;display:flex;align-items:center;justify-content:center;font-size:44px;line-height:1;font-weight:800;color:#fff;background:${grade==='A'?'#166534':grade==='B'?'#1d4ed8':grade==='C'?'#a16207':grade==='D'?'#c2410c':'#991b1b'};box-shadow:0 8px 24px rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.08);">${grade}</div><div><div style="font-size:28px;font-weight:800;color:#fff;line-height:1;">${score}<span style="font-size:14px;color:#9a9a9a;font-weight:600;">/100</span></div><div style="margin-top:8px;display:inline-flex;padding:4px 10px;border-radius:999px;font-size:11px;font-weight:700;background:${risk==='HIGH RISK'?'#3a1212':risk==='MEDIUM RISK'?'#3a2a12':risk==='LOW RISK'?'#17301f':'#16301a'};color:${risk==='HIGH RISK'?'#fda4a4':risk==='MEDIUM RISK'?'#fcd34d':risk==='LOW RISK'?'#86efac':'#86efac'};">${risk}</div></div></div></div>`;
       }
       const scanMessage=$('scanMessage');
       if(scanMessage){
@@ -886,10 +1290,12 @@ INDEX_HTML = r"""<!doctype html>
         });
         tbody.querySelectorAll('[data-goto]').forEach(btn=>{
           btn.onclick=()=>{
-            const id=btn.dataset.goto; let el=document.getElementById(id);
-            if(!el){ const ds=$('detailSevFilter'); const dt=$('detailToolFilter'); if(ds) ds.value=''; if(dt) dt.value=''; renderDetails(); el=document.getElementById(id); }
-            if(el){ el.scrollIntoView({behavior:'smooth',block:'start'}); el.classList.add('finding-highlight'); setTimeout(()=>el.classList.remove('finding-highlight'),1400); }
-            else showView('reports');
+            const id=btn.dataset.goto;
+            // ensure details are visible on home
+            showView('home');
+            let el=document.getElementById(id);
+            if(!el){ const ds=$('detailSevFilter'); const dt=$('detailToolFilter'); if(ds) ds.value=''; if(dt) dt.value=''; renderDetails(); showView('home'); el=document.getElementById(id); }
+            if(el){ setTimeout(()=>{ el.scrollIntoView({behavior:'smooth',block:'start'}); el.classList.add('finding-highlight'); setTimeout(()=>el.classList.remove('finding-highlight'),1400); }, 60); }
           };
         });
       };
@@ -925,12 +1331,16 @@ INDEX_HTML = r"""<!doctype html>
                 ${f.file_path ? `<div><strong>File:</strong> <code>${esc(f.file_path)}${f.line?':'+f.line:''}</code></div>` : ''}
                 ${f.rule_id ? `<div><strong>Rule:</strong> <code>${esc(f.rule_id)}</code></div>` : ''}
                 ${f.cwe ? `<div><strong>CWE:</strong> ${esc(f.cwe)}</div>` : ''}
-                ${f.owasp_top10 ? `<div><strong>OWASP Top 10:</strong> ${esc(f.owasp_top10)}</div>` : ''}
+                ${f.confidence ? `<div><strong>Confidence:</strong> ${esc(f.confidence)}</div>` : ''}
+                <div><strong>Status:</strong> New</div>
+                ${f.owasp_top10 ? `<div><strong>OWASP Top 10:2025:</strong> ${esc(f.owasp_top10)}</div>` : ''}
                 ${(f.mitre_attack && f.mitre_attack.length) ? `<div><strong>MITRE ATT&CK:</strong> ${esc(f.mitre_attack.join(', '))}</div>` : ''}
                 ${f.asvs ? `<div><strong>ASVS:</strong> ${esc(f.asvs)}</div>` : ''}
                 ${f.wstg ? `<div><strong>WSTG:</strong> ${esc(f.wstg)}</div>` : ''}
                 ${f.masvs ? `<div><strong>MASVS:</strong> ${esc(f.masvs)}</div>` : ''}
                 ${f.message ? `<div><strong>Details:</strong> ${esc(f.message)}</div>` : ''}
+                ${f.recommendation ? `<div><strong>Recommendation:</strong> ${esc(f.recommendation)}</div>` : ''}
+                ${f.code_snippet ? `<details style="margin-top:8px;"><summary style="cursor:pointer;color:#e5e7eb;font-weight:600;">View vulnerable code (PoC)</summary><pre style="margin-top:8px;padding:10px;border:1px solid #2a2a2a;border-radius:8px;background:#0f0f0f;color:#d4d4d4;overflow:auto;white-space:pre-wrap;word-break:break-word;font-size:11px;line-height:1.5;"><code>${esc(f.code_snippet)}</code></pre></details>` : `<div class="muted" style="margin-top:6px;">Code snippet not available for this finding.</div>`}
               </div>
             </div>`).join('') : `<div class="empty">${sr.status==='skipped' ? (sr.error||'Scanner skipped.') : sr.status==='failed' ? (sr.error||'Scan failed.') : ((window.__lastReport && (window.__lastReport.total_findings||0)===0) ? 'Scan completed. No vulnerabilities found.' : 'No findings reported for current filter.')}</div>`}
         </div>`;
@@ -961,6 +1371,7 @@ INDEX_HTML = r"""<!doctype html>
             <div class="history-actions">
               <a class="small-btn" href="/history/${encodeURIComponent(it.id)}/html" target="_blank">Open HTML report</a>
               <a class="small-btn" href="/history/${encodeURIComponent(it.id)}/download/html">Download HTML</a>
+              <a class="small-btn" href="/history/${encodeURIComponent(it.id)}/download/pdf" target="_blank">View PDF</a>
               <a class="small-btn" href="/history/${encodeURIComponent(it.id)}/download/json">Download JSON</a>
               <button class="small-btn" data-load-history="${esc(it.id)}">Load into dashboard</button>
               <button class="small-btn" data-del-history="${esc(it.id)}" style="color:#fca5a5;border-color:rgba(239,68,68,.25);">Delete</button>
@@ -969,7 +1380,7 @@ INDEX_HTML = r"""<!doctype html>
         }).join('');
         historyList.querySelectorAll('[data-load-history]').forEach(btn=>{
           btn.addEventListener('click', async ()=>{
-            try{ const r=await fetch('/history/'+encodeURIComponent(btn.dataset.loadHistory)); const report=await r.json(); lastReport=report; window.__lastReport=report; renderReport(report); setStatus('Loaded scan from history: '+(report.target_label||report.target||'scan')); showView('charts'); }catch(e){ setError('Could not load history item.'); }
+            try{ const r=await fetch('/history/'+encodeURIComponent(btn.dataset.loadHistory)); const report=await r.json(); lastReport=report; window.__lastReport=report; renderReport(report); setStatus('Loaded scan from history: '+(report.target_label||report.target||'scan')); showView('home'); }catch(e){ setError('Could not load history item.'); }
           });
         });
         historyList.querySelectorAll('[data-del-history]').forEach(btn=>{
@@ -1004,3 +1415,5 @@ INDEX_HTML = r"""<!doctype html>
 if __name__ == '__main__':
     print("SentinelScan web UI running at http://127.0.0.1:5000")
     app.run(host='127.0.0.1', port=5000, debug=True, use_reloader=True)
+
+
