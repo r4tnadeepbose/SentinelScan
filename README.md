@@ -12,26 +12,26 @@ It combines **SAST, SCA, secrets scanning, IaC/config scanning**, and report gen
 
 ```mermaid
 flowchart TD
-    A["?? User drops project folder / ZIP"] --> B["?? SentinelScan web app receives input"]
-    B --> C["??? Create temporary scan workspace"]
-    C --> D["? Run scanners in parallel"]
+    A["User drops project folder / ZIP"] --> B["SentinelScan web app receives input"]
+    B --> C["Create temporary scan workspace"]
+    C --> D["Run scanners in parallel"]
 
-    D --> D1["?? Secrets<br/>Gitleaks ? TruffleHog"]
-    D --> D2["?? SAST (Code)<br/>Semgrep ? Bandit ? Gosec"]
-    D --> D3["?? SCA (Dependencies)<br/>OSV-Scanner ? Grype ? pip-audit ? npm-audit ? Trivy"]
-    D --> D4["??? IaC / Config<br/>Hadolint ? Checkov ? Terrascan ? Kubescape"]
+    D --> D1["Secrets<br/>Gitleaks / TruffleHog"]
+    D --> D2["SAST (Code)<br/>Semgrep / Bandit / Gosec"]
+    D --> D3["SCA (Dependencies)<br/>OSV-Scanner / Grype / pip-audit / npm-audit / Trivy"]
+    D --> D4["IaC / Config<br/>Hadolint / Checkov / Terrascan / Kubescape"]
 
-    D1 --> E["?? Collect tool outputs"]
+    D1 --> E["Collect tool outputs"]
     D2 --> E
     D3 --> E
     D4 --> E
 
-    E --> F["?? Normalize findings into one format"]
-    F --> G["??? Map to OWASP / CWE / MITRE / ASVS / WSTG / MASVS"]
-    G --> H["?? Build scan report JSON"]
-    H --> I["?? Show dashboard<br/>Summary ? Charts ? Findings ? Details"]
-    H --> J["?? Save history locally<br/>JSON + HTML"]
-    H --> K["?? Export reports<br/>PDF ? HTML ? JSON ? SARIF (CLI)"]
+    E --> F["Normalize findings into one format"]
+    F --> G["Map to OWASP / CWE / MITRE / ASVS / WSTG / MASVS"]
+    G --> H["Build scan report JSON"]
+    H --> I["Show dashboard<br/>Summary / Charts / Findings / Details"]
+    H --> J["Save history locally<br/>JSON + HTML"]
+    H --> K["Export reports<br/>PDF / HTML / JSON / SARIF (CLI)"]
 
     classDef input fill:#0b3d91,stroke:#58a6ff,color:#ffffff,stroke-width:2px;
     classDef process fill:#111827,stroke:#60a5fa,color:#e5f0ff,stroke-width:2px;
@@ -64,9 +64,9 @@ User drops project folder / ZIP
   -> Create temporary scan workspace
   -> Run scanners in parallel
        - Secrets: Gitleaks, TruffleHog
-       - SAST: Semgrep, Bandit, Gosec
-       - SCA/Dependencies: OSV-Scanner, Grype, pip-audit, npm-audit, Trivy
-       - IaC/Config: Hadolint, Checkov, Terrascan, Kubescape
+       - SAST (Code): Semgrep, Bandit, Gosec
+       - SCA (Dependencies): OSV-Scanner, Grype, pip-audit, npm-audit, Trivy
+       - IaC / Config: Hadolint, Checkov, Terrascan, Kubescape
   -> Collect tool outputs
   -> Normalize findings into one format
   -> Map to OWASP / CWE / MITRE / ASVS / WSTG / MASVS
