@@ -1,0 +1,1051 @@
+{
+  "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "ScanForge",
+          "informationUri": "https://local.scanforge",
+          "rules": [
+            {
+              "id": "python.lang.security.audit.subprocess-shell-true.subprocess-shell-true",
+              "name": "python.lang.security.audit.subprocess-shell-true.subprocess-shell-true",
+              "shortDescription": {
+                "text": "Found 'subprocess' function 'call' with 'shell=True'. This is dangerous because this call will spawn the command using a shell process. Doing so propagates current shell settings and variables, which makes it much easier for a malicious actor to execute commands. Use 'shell=False' instead."
+              },
+              "fullDescription": {
+                "text": "Found 'subprocess' function 'call' with 'shell=True'. This is dangerous because this call will spawn the command using a shell process. Doing so propagates current shell settings and variables, which makes it much easier for a malicious actor to execute commands. Use 'shell=False' instead."
+              },
+              "properties": {
+                "tool": "semgrep",
+                "category": "sast",
+                "severity": "HIGH"
+              }
+            },
+            {
+              "id": "python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query",
+              "name": "python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query",
+              "shortDescription": {
+                "text": "Avoiding SQL string concatenation: untrusted input concatenated with raw SQL query can result in SQL Injection. In order to execute raw query safely, prepared statement should be used. SQLAlchemy provides TextualSQL to easily used prepared statement with named parameters. For complex SQL composition, use SQL Expression Language or Schema Definition Language. In most cases, SQLAlchemy ORM will be a better option."
+              },
+              "fullDescription": {
+                "text": "Avoiding SQL string concatenation: untrusted input concatenated with raw SQL query can result in SQL Injection. In order to execute raw query safely, prepared statement should be used. SQLAlchemy provides TextualSQL to easily used prepared statement with named parameters. For complex SQL composition, use SQL Expression Language or Schema Definition Language. In most cases, SQLAlchemy ORM will be a better option."
+              },
+              "properties": {
+                "tool": "semgrep",
+                "category": "sast",
+                "severity": "HIGH"
+              }
+            },
+            {
+              "id": "terraform.lang.security.s3-public-read-bucket.s3-public-read-bucket",
+              "name": "terraform.lang.security.s3-public-read-bucket.s3-public-read-bucket",
+              "shortDescription": {
+                "text": "S3 bucket with public read access detected."
+              },
+              "fullDescription": {
+                "text": "S3 bucket with public read access detected."
+              },
+              "properties": {
+                "tool": "semgrep",
+                "category": "sast",
+                "severity": "MEDIUM"
+              }
+            },
+            {
+              "id": "terraform.lang.security.iam.no-iam-admin-privileges.no-iam-admin-privileges",
+              "name": "terraform.lang.security.iam.no-iam-admin-privileges.no-iam-admin-privileges",
+              "shortDescription": {
+                "text": "IAM policies that allow full \"*-*\" admin privileges violates the principle of least privilege. This allows an attacker to take full control over all AWS account resources. Instead, give each user more fine-grained control with only the privileges they need. aws_iam_policy"
+              },
+              "fullDescription": {
+                "text": "IAM policies that allow full \"*-*\" admin privileges violates the principle of least privilege. This allows an attacker to take full control over all AWS account resources. Instead, give each user more fine-grained control with only the privileges they need. aws_iam_policy"
+              },
+              "properties": {
+                "tool": "semgrep",
+                "category": "sast",
+                "severity": "MEDIUM"
+              }
+            },
+            {
+              "id": "terraform.lang.security.iam.no-iam-star-actions.no-iam-star-actions",
+              "name": "terraform.lang.security.iam.no-iam-star-actions.no-iam-star-actions",
+              "shortDescription": {
+                "text": "Ensure that no IAM policies allow \"*\" as a statement's actions. This allows all actions to be performed on the specified resources, and is a violation of the principle of least privilege. Instead, specify the actions that a certain user or policy is allowed to take."
+              },
+              "fullDescription": {
+                "text": "Ensure that no IAM policies allow \"*\" as a statement's actions. This allows all actions to be performed on the specified resources, and is a violation of the principle of least privilege. Instead, specify the actions that a certain user or policy is allowed to take."
+              },
+              "properties": {
+                "tool": "semgrep",
+                "category": "sast",
+                "severity": "MEDIUM"
+              }
+            },
+            {
+              "id": "CKV_AWS_23",
+              "name": "CKV_AWS_23",
+              "shortDescription": {
+                "text": "Ensure every security group and rule has a description"
+              },
+              "fullDescription": {
+                "text": "Ensure every security group and rule has a description"
+              },
+              "properties": {
+                "tool": "checkov",
+                "category": "iac",
+                "severity": "UNKNOWN"
+              }
+            },
+            {
+              "id": "CKV_AWS_24",
+              "name": "CKV_AWS_24",
+              "shortDescription": {
+                "text": "Ensure no security groups allow ingress from 0.0.0.0:0 to port 22"
+              },
+              "fullDescription": {
+                "text": "Ensure no security groups allow ingress from 0.0.0.0:0 to port 22"
+              },
+              "properties": {
+                "tool": "checkov",
+                "category": "iac",
+                "severity": "UNKNOWN"
+              }
+            },
+            {
+              "id": "CKV_AWS_62",
+              "name": "CKV_AWS_62",
+              "shortDescription": {
+                "text": "Ensure IAM policies that allow full \"*-*\" administrative privileges are not created"
+              },
+              "fullDescription": {
+                "text": "Ensure IAM policies that allow full \"*-*\" administrative privileges are not created"
+              },
+              "properties": {
+                "tool": "checkov",
+                "category": "iac",
+                "severity": "UNKNOWN"
+              }
+            },
+            {
+              "id": "CKV_AWS_287",
+              "name": "CKV_AWS_287",
+              "shortDescription": {
+                "text": "Ensure IAM policies does not allow credentials exposure"
+              },
+              "fullDescription": {
+                "text": "Ensure IAM policies does not allow credentials exposure"
+              },
+              "properties": {
+                "tool": "checkov",
+                "category": "iac",
+                "severity": "UNKNOWN"
+              }
+            },
+            {
+              "id": "CKV_AWS_288",
+              "name": "CKV_AWS_288",
+              "shortDescription": {
+                "text": "Ensure IAM policies does not allow data exfiltration"
+              },
+              "fullDescription": {
+                "text": "Ensure IAM policies does not allow data exfiltration"
+              },
+              "properties": {
+                "tool": "checkov",
+                "category": "iac",
+                "severity": "UNKNOWN"
+              }
+            },
+            {
+              "id": "CKV_AWS_289",
+              "name": "CKV_AWS_289",
+              "shortDescription": {
+                "text": "Ensure IAM policies does not allow permissions management / resource exposure without constraints"
+              },
+              "fullDescription": {
+                "text": "Ensure IAM policies does not allow permissions management / resource exposure without constraints"
+              },
+              "properties": {
+                "tool": "checkov",
+                "category": "iac",
+                "severity": "UNKNOWN"
+              }
+            },
+            {
+              "id": "CKV_AWS_286",
+              "name": "CKV_AWS_286",
+              "shortDescription": {
+                "text": "Ensure IAM policies does not allow privilege escalation"
+              },
+              "fullDescription": {
+                "text": "Ensure IAM policies does not allow privilege escalation"
+              },
+              "properties": {
+                "tool": "checkov",
+                "category": "iac",
+                "severity": "UNKNOWN"
+              }
+            },
+            {
+              "id": "CKV_AWS_63",
+              "name": "CKV_AWS_63",
+              "shortDescription": {
+                "text": "Ensure no IAM policies documents allow \"*\" as a statement's actions"
+              },
+              "fullDescription": {
+                "text": "Ensure no IAM policies documents allow \"*\" as a statement's actions"
+              },
+              "properties": {
+                "tool": "checkov",
+                "category": "iac",
+                "severity": "UNKNOWN"
+              }
+            },
+            {
+              "id": "CKV_AWS_355",
+              "name": "CKV_AWS_355",
+              "shortDescription": {
+                "text": "Ensure no IAM policies documents allow \"*\" as a statement's resource for restrictable actions"
+              },
+              "fullDescription": {
+                "text": "Ensure no IAM policies documents allow \"*\" as a statement's resource for restrictable actions"
+              },
+              "properties": {
+                "tool": "checkov",
+                "category": "iac",
+                "severity": "UNKNOWN"
+              }
+            },
+            {
+              "id": "CKV_AWS_290",
+              "name": "CKV_AWS_290",
+              "shortDescription": {
+                "text": "Ensure IAM policies does not allow write access without constraints"
+              },
+              "fullDescription": {
+                "text": "Ensure IAM policies does not allow write access without constraints"
+              },
+              "properties": {
+                "tool": "checkov",
+                "category": "iac",
+                "severity": "UNKNOWN"
+              }
+            },
+            {
+              "id": "CKV2_AWS_62",
+              "name": "CKV2_AWS_62",
+              "shortDescription": {
+                "text": "Ensure S3 buckets should have event notifications enabled"
+              },
+              "fullDescription": {
+                "text": "Ensure S3 buckets should have event notifications enabled"
+              },
+              "properties": {
+                "tool": "checkov",
+                "category": "iac",
+                "severity": "UNKNOWN"
+              }
+            },
+            {
+              "id": "CKV2_AWS_6",
+              "name": "CKV2_AWS_6",
+              "shortDescription": {
+                "text": "Ensure that S3 bucket has a Public Access block"
+              },
+              "fullDescription": {
+                "text": "Ensure that S3 bucket has a Public Access block"
+              },
+              "properties": {
+                "tool": "checkov",
+                "category": "iac",
+                "severity": "UNKNOWN"
+              }
+            },
+            {
+              "id": "CKV2_AWS_61",
+              "name": "CKV2_AWS_61",
+              "shortDescription": {
+                "text": "Ensure that an S3 bucket has a lifecycle configuration"
+              },
+              "fullDescription": {
+                "text": "Ensure that an S3 bucket has a lifecycle configuration"
+              },
+              "properties": {
+                "tool": "checkov",
+                "category": "iac",
+                "severity": "UNKNOWN"
+              }
+            },
+            {
+              "id": "CKV_AWS_18",
+              "name": "CKV_AWS_18",
+              "shortDescription": {
+                "text": "Ensure the S3 bucket has access logging enabled"
+              },
+              "fullDescription": {
+                "text": "Ensure the S3 bucket has access logging enabled"
+              },
+              "properties": {
+                "tool": "checkov",
+                "category": "iac",
+                "severity": "UNKNOWN"
+              }
+            },
+            {
+              "id": "CKV_AWS_144",
+              "name": "CKV_AWS_144",
+              "shortDescription": {
+                "text": "Ensure that S3 bucket has cross-region replication enabled"
+              },
+              "fullDescription": {
+                "text": "Ensure that S3 bucket has cross-region replication enabled"
+              },
+              "properties": {
+                "tool": "checkov",
+                "category": "iac",
+                "severity": "UNKNOWN"
+              }
+            },
+            {
+              "id": "CKV_AWS_21",
+              "name": "CKV_AWS_21",
+              "shortDescription": {
+                "text": "Ensure all data stored in the S3 bucket have versioning enabled"
+              },
+              "fullDescription": {
+                "text": "Ensure all data stored in the S3 bucket have versioning enabled"
+              },
+              "properties": {
+                "tool": "checkov",
+                "category": "iac",
+                "severity": "UNKNOWN"
+              }
+            },
+            {
+              "id": "CKV_AWS_145",
+              "name": "CKV_AWS_145",
+              "shortDescription": {
+                "text": "Ensure that S3 buckets are encrypted with KMS by default"
+              },
+              "fullDescription": {
+                "text": "Ensure that S3 buckets are encrypted with KMS by default"
+              },
+              "properties": {
+                "tool": "checkov",
+                "category": "iac",
+                "severity": "UNKNOWN"
+              }
+            },
+            {
+              "id": "CKV_AWS_20",
+              "name": "CKV_AWS_20",
+              "shortDescription": {
+                "text": "S3 Bucket has an ACL defined which allows public READ access."
+              },
+              "fullDescription": {
+                "text": "S3 Bucket has an ACL defined which allows public READ access."
+              },
+              "properties": {
+                "tool": "checkov",
+                "category": "iac",
+                "severity": "UNKNOWN"
+              }
+            },
+            {
+              "id": "CKV2_AWS_5",
+              "name": "CKV2_AWS_5",
+              "shortDescription": {
+                "text": "Ensure that Security Groups are attached to another resource"
+              },
+              "fullDescription": {
+                "text": "Ensure that Security Groups are attached to another resource"
+              },
+              "properties": {
+                "tool": "checkov",
+                "category": "iac",
+                "severity": "UNKNOWN"
+              }
+            },
+            {
+              "id": "CKV2_AWS_40",
+              "name": "CKV2_AWS_40",
+              "shortDescription": {
+                "text": "Ensure AWS IAM policy does not allow full IAM privileges"
+              },
+              "fullDescription": {
+                "text": "Ensure AWS IAM policy does not allow full IAM privileges"
+              },
+              "properties": {
+                "tool": "checkov",
+                "category": "iac",
+                "severity": "UNKNOWN"
+              }
+            }
+          ]
+        }
+      },
+      "invocations": [
+        {
+          "executionSuccessful": true,
+          "workingDirectory": {
+            "uri": "C:\\Users\\boser\\Downloads\\ScanForge\\to-scan\\vulnerable-demo"
+          }
+        }
+      ],
+      "results": [
+        {
+          "ruleId": "python.lang.security.audit.subprocess-shell-true.subprocess-shell-true",
+          "ruleIndex": 0,
+          "level": "error",
+          "message": {
+            "text": "Found 'subprocess' function 'call' with 'shell=True'. This is dangerous because this call will spawn the command using a shell process. Doing so propagates current shell settings and variables, which makes it much easier for a malicious actor to execute commands. Use 'shell=False' instead."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "C:\\Users\\boser\\Downloads\\ScanForge\\to-scan\\vulnerable-demo\\app.py"
+                },
+                "region": {
+                  "startLine": 10,
+                  "endLine": 10
+                }
+              }
+            }
+          ],
+          "properties": {
+            "tool": "semgrep",
+            "severity": "HIGH",
+            "category": "sast"
+          }
+        },
+        {
+          "ruleId": "python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query",
+          "ruleIndex": 1,
+          "level": "error",
+          "message": {
+            "text": "Avoiding SQL string concatenation: untrusted input concatenated with raw SQL query can result in SQL Injection. In order to execute raw query safely, prepared statement should be used. SQLAlchemy provides TextualSQL to easily used prepared statement with named parameters. For complex SQL composition, use SQL Expression Language or Schema Definition Language. In most cases, SQLAlchemy ORM will be a better option."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "C:\\Users\\boser\\Downloads\\ScanForge\\to-scan\\vulnerable-demo\\app.py"
+                },
+                "region": {
+                  "startLine": 16,
+                  "endLine": 16
+                }
+              }
+            }
+          ],
+          "properties": {
+            "tool": "semgrep",
+            "severity": "HIGH",
+            "category": "sast"
+          }
+        },
+        {
+          "ruleId": "terraform.lang.security.s3-public-read-bucket.s3-public-read-bucket",
+          "ruleIndex": 2,
+          "level": "warning",
+          "message": {
+            "text": "S3 bucket with public read access detected."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "C:\\Users\\boser\\Downloads\\ScanForge\\to-scan\\vulnerable-demo\\main.tf"
+                },
+                "region": {
+                  "startLine": 3,
+                  "endLine": 3
+                }
+              }
+            }
+          ],
+          "properties": {
+            "tool": "semgrep",
+            "severity": "MEDIUM",
+            "category": "sast"
+          }
+        },
+        {
+          "ruleId": "terraform.lang.security.iam.no-iam-admin-privileges.no-iam-admin-privileges",
+          "ruleIndex": 3,
+          "level": "warning",
+          "message": {
+            "text": "IAM policies that allow full \"*-*\" admin privileges violates the principle of least privilege. This allows an attacker to take full control over all AWS account resources. Instead, give each user more fine-grained control with only the privileges they need. aws_iam_policy"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "C:\\Users\\boser\\Downloads\\ScanForge\\to-scan\\vulnerable-demo\\main.tf"
+                },
+                "region": {
+                  "startLine": 21,
+                  "endLine": 25
+                }
+              }
+            }
+          ],
+          "properties": {
+            "tool": "semgrep",
+            "severity": "MEDIUM",
+            "category": "sast"
+          }
+        },
+        {
+          "ruleId": "terraform.lang.security.iam.no-iam-star-actions.no-iam-star-actions",
+          "ruleIndex": 4,
+          "level": "warning",
+          "message": {
+            "text": "Ensure that no IAM policies allow \"*\" as a statement's actions. This allows all actions to be performed on the specified resources, and is a violation of the principle of least privilege. Instead, specify the actions that a certain user or policy is allowed to take."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "C:\\Users\\boser\\Downloads\\ScanForge\\to-scan\\vulnerable-demo\\main.tf"
+                },
+                "region": {
+                  "startLine": 23,
+                  "endLine": 23
+                }
+              }
+            }
+          ],
+          "properties": {
+            "tool": "semgrep",
+            "severity": "MEDIUM",
+            "category": "sast"
+          }
+        },
+        {
+          "ruleId": "CKV_AWS_23",
+          "ruleIndex": 5,
+          "level": "warning",
+          "message": {
+            "text": "Ensure every security group and rule has a description"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "\\main.tf"
+                },
+                "region": {
+                  "startLine": 6,
+                  "endLine": 15
+                }
+              }
+            }
+          ],
+          "properties": {
+            "tool": "checkov",
+            "severity": "UNKNOWN",
+            "category": "iac"
+          }
+        },
+        {
+          "ruleId": "CKV_AWS_24",
+          "ruleIndex": 6,
+          "level": "warning",
+          "message": {
+            "text": "Ensure no security groups allow ingress from 0.0.0.0:0 to port 22"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "\\main.tf"
+                },
+                "region": {
+                  "startLine": 6,
+                  "endLine": 15
+                }
+              }
+            }
+          ],
+          "properties": {
+            "tool": "checkov",
+            "severity": "UNKNOWN",
+            "category": "iac"
+          }
+        },
+        {
+          "ruleId": "CKV_AWS_62",
+          "ruleIndex": 7,
+          "level": "warning",
+          "message": {
+            "text": "Ensure IAM policies that allow full \"*-*\" administrative privileges are not created"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "\\main.tf"
+                },
+                "region": {
+                  "startLine": 17,
+                  "endLine": 27
+                }
+              }
+            }
+          ],
+          "properties": {
+            "tool": "checkov",
+            "severity": "UNKNOWN",
+            "category": "iac"
+          }
+        },
+        {
+          "ruleId": "CKV_AWS_287",
+          "ruleIndex": 8,
+          "level": "warning",
+          "message": {
+            "text": "Ensure IAM policies does not allow credentials exposure"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "\\main.tf"
+                },
+                "region": {
+                  "startLine": 17,
+                  "endLine": 27
+                }
+              }
+            }
+          ],
+          "properties": {
+            "tool": "checkov",
+            "severity": "UNKNOWN",
+            "category": "iac"
+          }
+        },
+        {
+          "ruleId": "CKV_AWS_288",
+          "ruleIndex": 9,
+          "level": "warning",
+          "message": {
+            "text": "Ensure IAM policies does not allow data exfiltration"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "\\main.tf"
+                },
+                "region": {
+                  "startLine": 17,
+                  "endLine": 27
+                }
+              }
+            }
+          ],
+          "properties": {
+            "tool": "checkov",
+            "severity": "UNKNOWN",
+            "category": "iac"
+          }
+        },
+        {
+          "ruleId": "CKV_AWS_289",
+          "ruleIndex": 10,
+          "level": "warning",
+          "message": {
+            "text": "Ensure IAM policies does not allow permissions management / resource exposure without constraints"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "\\main.tf"
+                },
+                "region": {
+                  "startLine": 17,
+                  "endLine": 27
+                }
+              }
+            }
+          ],
+          "properties": {
+            "tool": "checkov",
+            "severity": "UNKNOWN",
+            "category": "iac"
+          }
+        },
+        {
+          "ruleId": "CKV_AWS_286",
+          "ruleIndex": 11,
+          "level": "warning",
+          "message": {
+            "text": "Ensure IAM policies does not allow privilege escalation"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "\\main.tf"
+                },
+                "region": {
+                  "startLine": 17,
+                  "endLine": 27
+                }
+              }
+            }
+          ],
+          "properties": {
+            "tool": "checkov",
+            "severity": "UNKNOWN",
+            "category": "iac"
+          }
+        },
+        {
+          "ruleId": "CKV_AWS_63",
+          "ruleIndex": 12,
+          "level": "warning",
+          "message": {
+            "text": "Ensure no IAM policies documents allow \"*\" as a statement's actions"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "\\main.tf"
+                },
+                "region": {
+                  "startLine": 17,
+                  "endLine": 27
+                }
+              }
+            }
+          ],
+          "properties": {
+            "tool": "checkov",
+            "severity": "UNKNOWN",
+            "category": "iac"
+          }
+        },
+        {
+          "ruleId": "CKV_AWS_355",
+          "ruleIndex": 13,
+          "level": "warning",
+          "message": {
+            "text": "Ensure no IAM policies documents allow \"*\" as a statement's resource for restrictable actions"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "\\main.tf"
+                },
+                "region": {
+                  "startLine": 17,
+                  "endLine": 27
+                }
+              }
+            }
+          ],
+          "properties": {
+            "tool": "checkov",
+            "severity": "UNKNOWN",
+            "category": "iac"
+          }
+        },
+        {
+          "ruleId": "CKV_AWS_290",
+          "ruleIndex": 14,
+          "level": "warning",
+          "message": {
+            "text": "Ensure IAM policies does not allow write access without constraints"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "\\main.tf"
+                },
+                "region": {
+                  "startLine": 17,
+                  "endLine": 27
+                }
+              }
+            }
+          ],
+          "properties": {
+            "tool": "checkov",
+            "severity": "UNKNOWN",
+            "category": "iac"
+          }
+        },
+        {
+          "ruleId": "CKV2_AWS_62",
+          "ruleIndex": 15,
+          "level": "warning",
+          "message": {
+            "text": "Ensure S3 buckets should have event notifications enabled"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "\\main.tf"
+                },
+                "region": {
+                  "startLine": 1,
+                  "endLine": 4
+                }
+              }
+            }
+          ],
+          "properties": {
+            "tool": "checkov",
+            "severity": "UNKNOWN",
+            "category": "iac"
+          }
+        },
+        {
+          "ruleId": "CKV2_AWS_6",
+          "ruleIndex": 16,
+          "level": "warning",
+          "message": {
+            "text": "Ensure that S3 bucket has a Public Access block"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "\\main.tf"
+                },
+                "region": {
+                  "startLine": 1,
+                  "endLine": 4
+                }
+              }
+            }
+          ],
+          "properties": {
+            "tool": "checkov",
+            "severity": "UNKNOWN",
+            "category": "iac"
+          }
+        },
+        {
+          "ruleId": "CKV2_AWS_61",
+          "ruleIndex": 17,
+          "level": "warning",
+          "message": {
+            "text": "Ensure that an S3 bucket has a lifecycle configuration"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "\\main.tf"
+                },
+                "region": {
+                  "startLine": 1,
+                  "endLine": 4
+                }
+              }
+            }
+          ],
+          "properties": {
+            "tool": "checkov",
+            "severity": "UNKNOWN",
+            "category": "iac"
+          }
+        },
+        {
+          "ruleId": "CKV_AWS_18",
+          "ruleIndex": 18,
+          "level": "warning",
+          "message": {
+            "text": "Ensure the S3 bucket has access logging enabled"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "\\main.tf"
+                },
+                "region": {
+                  "startLine": 1,
+                  "endLine": 4
+                }
+              }
+            }
+          ],
+          "properties": {
+            "tool": "checkov",
+            "severity": "UNKNOWN",
+            "category": "iac"
+          }
+        },
+        {
+          "ruleId": "CKV_AWS_144",
+          "ruleIndex": 19,
+          "level": "warning",
+          "message": {
+            "text": "Ensure that S3 bucket has cross-region replication enabled"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "\\main.tf"
+                },
+                "region": {
+                  "startLine": 1,
+                  "endLine": 4
+                }
+              }
+            }
+          ],
+          "properties": {
+            "tool": "checkov",
+            "severity": "UNKNOWN",
+            "category": "iac"
+          }
+        },
+        {
+          "ruleId": "CKV_AWS_21",
+          "ruleIndex": 20,
+          "level": "warning",
+          "message": {
+            "text": "Ensure all data stored in the S3 bucket have versioning enabled"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "\\main.tf"
+                },
+                "region": {
+                  "startLine": 1,
+                  "endLine": 4
+                }
+              }
+            }
+          ],
+          "properties": {
+            "tool": "checkov",
+            "severity": "UNKNOWN",
+            "category": "iac"
+          }
+        },
+        {
+          "ruleId": "CKV_AWS_145",
+          "ruleIndex": 21,
+          "level": "warning",
+          "message": {
+            "text": "Ensure that S3 buckets are encrypted with KMS by default"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "\\main.tf"
+                },
+                "region": {
+                  "startLine": 1,
+                  "endLine": 4
+                }
+              }
+            }
+          ],
+          "properties": {
+            "tool": "checkov",
+            "severity": "UNKNOWN",
+            "category": "iac"
+          }
+        },
+        {
+          "ruleId": "CKV_AWS_20",
+          "ruleIndex": 22,
+          "level": "warning",
+          "message": {
+            "text": "S3 Bucket has an ACL defined which allows public READ access."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "\\main.tf"
+                },
+                "region": {
+                  "startLine": 1,
+                  "endLine": 4
+                }
+              }
+            }
+          ],
+          "properties": {
+            "tool": "checkov",
+            "severity": "UNKNOWN",
+            "category": "iac"
+          }
+        },
+        {
+          "ruleId": "CKV2_AWS_5",
+          "ruleIndex": 23,
+          "level": "warning",
+          "message": {
+            "text": "Ensure that Security Groups are attached to another resource"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "\\main.tf"
+                },
+                "region": {
+                  "startLine": 6,
+                  "endLine": 15
+                }
+              }
+            }
+          ],
+          "properties": {
+            "tool": "checkov",
+            "severity": "UNKNOWN",
+            "category": "iac"
+          }
+        },
+        {
+          "ruleId": "CKV2_AWS_40",
+          "ruleIndex": 24,
+          "level": "warning",
+          "message": {
+            "text": "Ensure AWS IAM policy does not allow full IAM privileges"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "\\main.tf"
+                },
+                "region": {
+                  "startLine": 17,
+                  "endLine": 27
+                }
+              }
+            }
+          ],
+          "properties": {
+            "tool": "checkov",
+            "severity": "UNKNOWN",
+            "category": "iac"
+          }
+        }
+      ]
+    }
+  ]
+}

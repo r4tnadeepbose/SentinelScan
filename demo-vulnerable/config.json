@@ -1,0 +1,8 @@
+{
+  "db_host": "localhost",
+  "db_user": "root",
+  "db_password": "root_password_123",
+  "privateKey": "-----BEGIN RSA PRIVATE KEY-----\nMIIBOgIBAAJBALfakekeydemo1234567890\n-----END RSA PRIVATE KEY-----",
+  "debug": true,
+  "allowAllCors": true
+}

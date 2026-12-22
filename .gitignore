@@ -1,0 +1,32 @@
+﻿# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.egg-info/
+.eggs/
+.venv/
+venv/
+env/
+
+# OS/editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Local runtime/output
+history/*.json
+history/*.html
+!history/.gitkeep
+*.log
+
+# Local tools/data (large or machine-specific)
+bin/
+cvelistV5/
+to-scan/
+scanforge.egg-info/
+
+# Temporary
+*.tmp
+*.temp
