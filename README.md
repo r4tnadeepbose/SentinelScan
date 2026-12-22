@@ -131,54 +131,89 @@ The web UI is branded as **SentinelScan**. The Python package/module name in thi
 
 ## Screenshots
 
-### Scan workspace (home)
-The main dashboard where you drop a folder/ZIP, choose a scan profile, and run the local scan.
+### Dashboard & Scan Workspace
+<table>
+  <tr>
+    <th align="center">Home / Scan Workspace</th>
+    <th align="center">Scanner Pipeline</th>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/01-home-scan-workspace.png" alt="Home Scan Workspace" width="100%" /></td>
+    <td><img src="docs/screenshots/02-scan-pipeline.png" alt="Scanner Pipeline" width="100%" /></td>
+  </tr>
+</table>
 
-![SentinelScan home scan workspace](docs/screenshots/01-home-scan-workspace.png)
+### Scan Progress & Results
+<table>
+  <tr>
+    <th align="center">Scan Progress (Completed)</th>
+    <th align="center">Security Scorecard & Summary</th>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/03-scan-progress-complete.png" alt="Scan Progress Complete" width="100%" /></td>
+    <td><img src="docs/screenshots/04-results-scorecard.png" alt="Results Scorecard" width="100%" /></td>
+  </tr>
+</table>
 
-### Scanner pipeline
-Supported scanners are auto-detected and shown by category (Secrets, SAST, SCA, IaC/Config).
+### Charts & Findings
+<table>
+  <tr>
+    <th align="center">Security Charts</th>
+    <th align="center">Findings Table</th>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/05-security-charts.png" alt="Security Charts" width="100%" /></td>
+    <td><img src="docs/screenshots/06-findings-table.png" alt="Findings Table" width="100%" /></td>
+  </tr>
+</table>
 
-![SentinelScan scan pipeline](docs/screenshots/02-scan-pipeline.png)
+### PoC Evidence (Dashboard)
+<table>
+  <tr>
+    <th align="center">Findings & PoC Evidence</th>
+    <th align="center">Vulnerable Code Snippet (PoC)</th>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/07-poc-evidence.png" alt="PoC Evidence Section" width="100%" /></td>
+    <td><img src="docs/screenshots/08-poc-code-snippet.png" alt="PoC Code Snippet" width="100%" /></td>
+  </tr>
+</table>
 
-### Scan progress
-Real-time scan status with per-scanner progress.
+### History & HTML Report
+<table>
+  <tr>
+    <th align="center">Scan History</th>
+    <th align="center">HTML Report (Export)</th>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/09-scan-history.png" alt="Scan History" width="100%" /></td>
+    <td><img src="docs/screenshots/10-html-report.png" alt="HTML Report" width="100%" /></td>
+  </tr>
+</table>
 
-![SentinelScan scan progress](docs/screenshots/03-scan-progress-complete.png)
+### HTML Report Details & PDF PoC Evidence
+<table>
+  <tr>
+    <th align="center">HTML Report - Findings / Details</th>
+    <th align="center">PDF Report - Cover / Scorecard</th>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/11-html-report-findings.png" alt="HTML Report Findings" width="100%" /></td>
+    <td><img src="docs/screenshots/12-pdf-report-cover.png" alt="PDF Report Cover" width="100%" /></td>
+  </tr>
+</table>
 
-### Results scorecard & summary
-MobSF-style security score/grade, severity summary, and scan metadata after a scan completes.
-
-![SentinelScan results scorecard](docs/screenshots/04-results-scorecard.png)
-
-### Security charts
-Visual breakdowns by severity, tool/category, OWASP mapping, and more.
-
-![SentinelScan security charts](docs/screenshots/05-security-charts.png)
-
-### Findings table
-Filterable findings table with severity, tool, file, rule/CVE, and details.
-
-![SentinelScan findings table](docs/screenshots/06-findings-table.png)
-
-### Findings & PoC evidence
-Detailed findings with vulnerable-code evidence (path, line, and highlighted snippet).
-
-![SentinelScan PoC evidence](docs/screenshots/07-poc-evidence.png)
-
-![SentinelScan PoC code snippet](docs/screenshots/08-poc-code-snippet.png)
-
-### Scan history
-Previous scans saved locally (JSON + HTML) with quick actions to reopen/download.
-
-![SentinelScan scan history](docs/screenshots/09-scan-history.png)
-
-### HTML report (export)
-Standalone HTML security assessment report generated from scan results.
-
-![SentinelScan HTML report](docs/screenshots/10-html-report.png)
-
-![SentinelScan HTML report findings](docs/screenshots/11-html-report-findings.png)
+### PDF PoC Evidence
+<table>
+  <tr>
+    <th align="center">PDF PoC Evidence (Page 1)</th>
+    <th align="center">PDF PoC Evidence (Page 2)</th>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/13-pdf-poc-evidence-1.png" alt="PDF PoC Evidence 1" width="100%" /></td>
+    <td><img src="docs/screenshots/14-pdf-poc-evidence-2.png" alt="PDF PoC Evidence 2" width="100%" /></td>
+  </tr>
+</table>
 
 ---
 
